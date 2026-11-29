@@ -7,8 +7,9 @@
 # If an update fails, the previous version is deployed again and the failed
 # commit is not retried until a newer one arrives. Nothing here changes .env,
 # so the safety switches (AUTO_PUBLISH_ENABLED, PUBLISHING_MODE) stay as they are;
-# if real publishing is switched on, deploy.sh asks for Enter and the automatic
-# run stops there instead of deploying.
+# if real publishing is switched on, the operator confirms it once with
+# LIVE_PUBLISHING_CONFIRMED=yes in .env; without it deploy.sh stops and nothing
+# is deployed.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
