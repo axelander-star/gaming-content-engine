@@ -28,6 +28,8 @@ FORMAT_LABELS = {"short": "Kurzvideo", "explainer": "Erklärvideo", "long": "lan
 RIGHTS_OWN = 15
 RIGHTS_THIRD_PARTY = 70
 #: reach counts most: the operator wants topics that already pull views
+#: with this many trend entries the idea lab ignores plain news items
+MIN_TREND_ITEMS = 5
 WEIGHTS = {"trend": 0.5, "fit": 0.3, "effort": 0.1, "rights": 0.1}
 
 
@@ -321,6 +323,9 @@ def draft(
     now = now or datetime.now(UTC)
     n = settings.ideas_per_run
     items = research.recent_items(session, project.id, limit=40)
+    hot = [i for i in items if i.heat is not None]
+    if len(hot) >= MIN_TREND_ITEMS:
+        items = hot  # enough market data: plain news only dilutes the ideas
     focus = _focus_topics(session, settings, project.id)
     occasions = _occasions(session, settings, project)
     by_id = {i.id: i for i in items}
