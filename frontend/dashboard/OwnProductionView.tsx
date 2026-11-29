@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/labels";
 import { hasRole } from "@/lib/roles";
 import type {
+  AutopilotInfo,
   ContentProject,
   Idea,
   Language,
@@ -32,6 +33,7 @@ export const STATUS: Record<ProductionStatus, [string, "neutral" | "ok" | "warn"
 const SOURCE_LABELS: Record<string, string> = {
   mock: "Testskript",
   claude: "Claude",
+  cloudflare: "Cloudflare-KI",
   manual: "von Hand",
 };
 
@@ -67,9 +69,17 @@ function NewProduction({
       setIdeas([]);
       return;
     }
+    // fresh ideas of the idea lab (trends of this topic area), best first
     api
-      .ideas({ projectId, status: "accepted" })
-      .then(setIdeas)
+      .ideas({ projectId })
+      .then((all) =>
+        setIdeas(
+          all
+            .filter((i) => i.status !== "rejected")
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 20),
+        ),
+      )
       .catch(() => setIdeas([]));
   }, [projectId]);
 
@@ -97,8 +107,9 @@ function NewProduction({
   return (
     <Section title="Neue Produktion">
       <p className="muted small">
-        Das Skript entsteht aus einer übernommenen Idee oder einem Thema. Danach kannst du jeden
-        Abschnitt ändern und eigene Bilder aus der Mediathek zuordnen.
+        Wähle einen Vorschlag aus dem Ideenlabor (aktuelle Trends deines Themenbereichs) oder
+        gib ein eigenes Thema ein. Die KI schreibt das Skript; beim Erzeugen bekommt jeder
+        Abschnitt ein realistisches KI-Bild, Sprecher und Untertitel.
       </p>
       <form className="source-form" aria-label="Neue Produktion" onSubmit={submit}>
         <label>
@@ -122,15 +133,15 @@ function NewProduction({
           </select>
         </label>
         <label>
-          Übernommene Idee (optional)
+          Vorschlag aus dem Ideenlabor
           <select
             value={ideaId}
             onChange={(e) => setIdeaId(e.target.value ? Number(e.target.value) : "")}
           >
-            <option value="">Keine, eigenes Thema</option>
+            <option value="">Eigenes Thema</option>
             {ideas.map((i) => (
               <option key={i.id} value={i.id}>
-                {i.title}
+                {i.title} ({i.score})
               </option>
             ))}
           </select>
@@ -141,7 +152,7 @@ function NewProduction({
             <input
               value={topic}
               maxLength={300}
-              placeholder="z. B. Haferflocken richtig lagern"
+              placeholder="z. B. Warum Honig nie schlecht wird"
               onChange={(e) => setTopic(e.target.value)}
               required
             />
@@ -280,8 +291,12 @@ export function Editor({
             <p className="muted small">
               Stimme: {result.voice?.provider === "mock" ? "Test (stumm)" : result.voice?.provider}{" "}
               · {result.cues ?? 0} Untertitel
+              {result.pictures
+                ? ` · ${result.pictures.painted + result.pictures.reused} KI-Bilder`
+                : ""}
               {production.rendered_at && ` · ${formatDateTime(production.rendered_at)}`}
             </p>
+            {result.pictures?.note && <p className="notice small">{result.pictures.note}</p>}
             {(result.subtitle_issues ?? []).length > 0 && (
               <ul className="small">
                 {(result.subtitle_issues ?? []).map((t) => (
@@ -411,6 +426,108 @@ export function Editor({
   );
 }
 
+/** Production autopilot (agent 28): one switch per topic area, status at a glance. */
+function AutopilotPanel() {
+  const { user } = useAuth();
+  const canEdit = hasRole(user?.role, "operator");
+  const [info, setInfo] = useState<AutopilotInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    api
+      .autopilot()
+      .then(setInfo)
+      .catch((e: Error) => setError(e.message));
+  }, []);
+  useEffect(load, [load]);
+
+  async function toggle(projectId: number, enabled: boolean) {
+    setError(null);
+    try {
+      setInfo(await api.switchAutopilot(projectId, enabled));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  async function runNow() {
+    setError(null);
+    try {
+      await api.runAutopilot();
+      setNote("Autopilot prüft jetzt den Bestand und startet bei Bedarf neue Videos.");
+      setTimeout(load, 5000);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  if (!info) return <ErrorText error={error} />;
+  const areas = info.areas.filter((a) => a.active);
+  return (
+    <Section title="Autopilot">
+      <p className="muted small">
+        Der Autopilot hält je Themenbereich genug fertige Videos für die nächsten{" "}
+        {info.buffer_days} Tage bereit: Er nimmt die besten aktuellen Ideen aus dem Ideenlabor,
+        macht daraus Einzelvideos oder Serien (die KI entscheidet den Umfang) und erzeugt sie mit
+        Sprecher, KI-Bildern und Untertiteln.{" "}
+        {info.auto_publish
+          ? "Automatisches Veröffentlichen ist an: fertige Videos gehen ohne Klick in den Plan."
+          : "Fertige Videos warten im Freigabecenter auf deinen Klick."}{" "}
+        Wie viele pro Tag erscheinen, entscheidet der Strategie-Agent je Kanal.
+      </p>
+      <ErrorText error={error} />
+      {note && <p className="notice small">{note}</p>}
+      {info.blockers.length > 0 && (
+        <div className="notice small" role="status">
+          <strong>Der Autopilot wartet noch:</strong>
+          <ul>
+            {info.blockers.map((b) => (
+              <li key={b}>{b}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <ul className="feed autopilot-areas">
+        {areas.map((a) => (
+          <li key={a.project_id}>
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={a.enabled}
+                disabled={!canEdit}
+                aria-label={`Autopilot für ${a.project}`}
+                onChange={(e) => void toggle(a.project_id, e.target.checked)}
+              />
+              <strong>{a.project}</strong>
+            </label>
+            <span className="muted small">
+              {a.channels === 0
+                ? "Noch kein verbundener Kanal"
+                : `${a.channels} Kanäle · ${a.per_day} pro Tag geplant · ${a.stock} Videos bereit oder in Arbeit`}
+              {a.productions.rendering + a.productions.queued > 0 &&
+                ` · ${a.productions.rendering + a.productions.queued} werden gerade erzeugt`}
+              {a.series > 0 && ` · ${a.series} Serien`}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {info.last_summary && (
+        <p className="muted small">
+          Zuletzt {info.last_run_at ? formatDateTime(info.last_run_at) : ""}: {info.last_summary}
+        </p>
+      )}
+      {canEdit && (
+        <div className="row-actions">
+          <button type="button" className="btn btn-ghost btn-small" onClick={runNow}>
+            Autopilot jetzt starten
+          </button>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 /** Own production: series of many short parts, or single videos (extension E7). */
 export function OwnProductionView() {
   const [tab, setTab] = useState<"series" | "single">("series");
@@ -420,6 +537,7 @@ export function OwnProductionView() {
         title="Eigenproduktion"
         description="Videos ohne fremdes Material: Skript, Stimme, eigene Bilder oder Farbflächen, Untertitel. Fertige Videos landen in der Mediathek; veröffentlicht wird nur, was du freigibst."
       />
+      <AutopilotPanel />
       <div className="tabs prod-tabs" role="tablist" aria-label="Art der Produktion">
         <button
           type="button"
@@ -545,6 +663,12 @@ function SingleProductions() {
                       <span className="feed-title">{p.title}</span>
                       <span className="muted small">
                         {p.project} · <Badge tone={tone}>{label}</Badge>
+                        {p.autopilot && (
+                          <>
+                            {" "}
+                            <Badge tone="info">Autopilot</Badge>
+                          </>
+                        )}
                       </span>
                     </button>
                   </li>

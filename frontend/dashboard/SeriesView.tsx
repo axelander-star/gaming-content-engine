@@ -387,13 +387,15 @@ function SeriesDetail({
   series: Series;
   canEdit: boolean;
   onChange: (s: Series) => void;
-  onDeleted: () => void;
+  onDeleted: (message: string) => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [part, setPart] = useState<number | null>(null);
   const [images, setImages] = useState<LibraryItem[]>([]);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [withVideos, setWithVideos] = useState(true);
   const c = series.counts;
   const pendingScripts = c.parts - c.scripted;
   const toRender = series.parts.filter(
@@ -621,15 +623,55 @@ function SeriesDetail({
             type="button"
             className="btn btn-ghost btn-small"
             disabled={busy !== null}
-            onClick={() =>
-              run("delete", async () => {
-                await api.deleteSeries(series.id);
-                onDeleted();
-              })
-            }
+            onClick={() => setConfirmDelete(true)}
           >
             Serie löschen
           </button>
+        </div>
+      )}
+      {canEdit && confirmDelete && (
+        <div className="notice small series-delete" role="group" aria-label="Serie löschen">
+          <p>
+            <strong>„{series.title}“ löschen?</strong> Skripte und Entwürfe der Serie werden
+            entfernt.
+          </p>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={withVideos}
+              onChange={(e) => setWithVideos(e.target.checked)}
+            />
+            Fertige Videos der Serie auch aus der Mediathek löschen (freigegebene oder
+            veröffentlichte Videos bleiben erhalten)
+          </label>
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn btn-danger btn-small"
+              disabled={busy !== null}
+              onClick={() =>
+                run("delete", async () => {
+                  const out = await api.deleteSeries(series.id, withVideos);
+                  const kept =
+                    out.kept_videos.length > 0
+                      ? ` Erhalten geblieben: ${out.kept_videos.join(" · ")}`
+                      : "";
+                  onDeleted(
+                    `Serie „${series.title}“ gelöscht, ${out.deleted_videos} Videos aus der Mediathek entfernt.${kept}`,
+                  );
+                })
+              }
+            >
+              {busy === "delete" ? "Löscht …" : "Endgültig löschen"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              onClick={() => setConfirmDelete(false)}
+            >
+              Abbrechen
+            </button>
+          </div>
         </div>
       )}
     </Section>
@@ -645,6 +687,7 @@ export function SeriesView() {
   const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [prefill, setPrefill] = useState<SeriesSuggestion | null>(null);
+  const [deletedNote, setDeletedNote] = useState<string | null>(null);
   const [formProject, setFormProject] = useState<number | "">("");
   const [formLanguage, setFormLanguage] = useState<Language>("de");
 
@@ -688,6 +731,7 @@ export function SeriesView() {
   return (
     <>
       <ErrorText error={error} />
+      {deletedNote && <p className="notice small">{deletedNote}</p>}
       <div className="chat-layout">
         <div className="side-stack">
           {current ? (
@@ -696,11 +740,12 @@ export function SeriesView() {
               series={current}
               canEdit={canEdit}
               onChange={changed}
-              onDeleted={() => {
+              onDeleted={(message) => {
                 setList((all) =>
                   all ? all.filter((x) => x.id !== current.id) : all,
                 );
                 setSelected(null);
+                setDeletedNote(message);
               }}
             />
           ) : (

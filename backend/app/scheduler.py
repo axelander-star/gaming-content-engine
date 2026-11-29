@@ -64,6 +64,7 @@ class Schedule:
                 "winner_recycling": settings.winner_seconds,
                 "trend_alarm": settings.trend_alarm_seconds,
                 "facebook_page": settings.facebook_page_seconds,
+                "production_autopilot": settings.production_autopilot_seconds,
             }
         )
 

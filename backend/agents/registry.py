@@ -193,6 +193,12 @@ def _facebook_page() -> Agent:
     return FacebookPageAgent()
 
 
+def _production_autopilot() -> Agent:
+    from agents.production_autopilot import ProductionAutopilotAgent
+
+    return ProductionAutopilotAgent()
+
+
 def _publishing() -> Agent:
     from agents.publishing import PublishingAgent
 
@@ -291,6 +297,11 @@ _SPECS: tuple[AgentSpec, ...] = (
               "füllt Beschreibung, Profil- und Titelbild, spiegelt Instagram-Videos auf "
               "Facebook und überwacht die Verbindung.", 16, CostKind.FREE_API,
               factory=_facebook_page),
+    AgentSpec("production_autopilot", 28, "Production Autopilot",
+              "Hält je Themenbereich genug fertige Videos bereit: startet aus den besten "
+              "Ideen des Ideenlabors Einzelvideos und Serien (Umfang entscheidet die KI), "
+              "rendert sie mit Stimme und KI-Bildern und legt sie zur Freigabe bereit.",
+              16, CostKind.PAID, factory=_production_autopilot),
 )  # fmt: skip
 
 _registry: dict[str, AgentSpec] = {s.name: s for s in _SPECS}

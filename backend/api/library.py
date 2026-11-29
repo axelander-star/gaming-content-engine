@@ -35,7 +35,7 @@ from models.library import LibraryItem, OwnProduction
 from models.projects import ContentProject
 from models.research import Idea
 from models.uploads import UploadSession
-from services import ai, audit, library, own_production, splitter, storage, uploads
+from services import ai, audit, library, own_production, scene_images, splitter, storage, uploads
 from services.controls import effective_controls
 from services.orchestrator import submit
 from services.queue import get_redis
@@ -304,6 +304,63 @@ def archive_library_item(item_id: int, user: Operator, db: DbSession) -> Library
     return _item_out(item, _project_names(db).get(item.content_project_id, "?"))
 
 
+class DeleteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ids: list[int] = Field(min_length=1, max_length=200)
+
+
+class DeleteSkipped(BaseModel):
+    id: int
+    title: str
+    reason: str
+
+
+class DeleteOut(BaseModel):
+    deleted: list[int]
+    skipped: list[DeleteSkipped]
+
+
+def delete_items(db: Session, settings: Settings, ids: list[int], user_id: int | None) -> DeleteOut:
+    """Delete library files one by one; a file that must stay is reported, not deleted."""
+    deleted: list[int] = []
+    skipped: list[DeleteSkipped] = []
+    for item_id in dict.fromkeys(ids):
+        item = db.get(LibraryItem, item_id)
+        if item is None:
+            skipped.append(DeleteSkipped(id=item_id, title="?", reason="Nicht gefunden"))
+            continue
+        try:
+            with db.begin_nested():
+                library.delete(db, settings, item, user_id)
+        except library.LibraryError as exc:
+            skipped.append(DeleteSkipped(id=item_id, title=item.title, reason=exc.detail))
+            continue
+        deleted.append(item_id)
+    return DeleteOut(deleted=deleted, skipped=skipped)
+
+
+@router.delete("/library/{item_id}", status_code=204)
+def delete_library_item(item_id: int, user: Operator, db: DbSession, settings: AppSettings) -> None:
+    """Delete a file for good (with its never approved posts). Published videos stay."""
+    item = _item(db, item_id)
+    try:
+        library.delete(db, settings, item, user.id)
+    except library.LibraryError as exc:
+        raise HTTPException(exc.status, detail=exc.detail) from exc
+    db.commit()
+
+
+@router.post("/library/delete", response_model=DeleteOut)
+def delete_library_items(
+    body: DeleteIn, user: Operator, db: DbSession, settings: AppSettings
+) -> DeleteOut:
+    """Delete several files at once; files that must stay are listed with the reason."""
+    out = delete_items(db, settings, body.ids, user.id)
+    db.commit()
+    return out
+
+
 @router.post("/library/{item_id}/restore", response_model=LibraryItemOut)
 def restore_library_item(item_id: int, user: Operator, db: DbSession) -> LibraryItemOut:
     item = _item(db, item_id)
@@ -476,6 +533,8 @@ class SegmentIn(BaseModel):
     headline: str = Field(default="", max_length=own_production.HEADLINE_MAX)
     text: str = Field(min_length=1, max_length=own_production.TEXT_MAX)
     image_item_id: int | None = None
+    #: English photo motif for the image AI (written by the script AI).
+    visual: str = Field(default="", max_length=scene_images.VISUAL_MAX)
 
 
 class ProductionIn(BaseModel):
@@ -518,6 +577,7 @@ class ProductionOut(BaseModel):
     rendered_at: datetime | None
     series_id: int | None = None
     series_part: int | None = None
+    autopilot: bool = False
 
 
 def _prod_out(db: Session, prod: OwnProduction) -> ProductionOut:
@@ -542,6 +602,7 @@ def _prod_out(db: Session, prod: OwnProduction) -> ProductionOut:
         rendered_at=prod.rendered_at,
         series_id=prod.series_id,
         series_part=prod.series_part,
+        autopilot=prod.autopilot,
     )
 
 

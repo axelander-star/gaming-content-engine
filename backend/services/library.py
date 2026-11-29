@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 import uuid
 from dataclasses import dataclass
@@ -24,10 +25,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from core.config import Settings
-from core.enums import LibraryKind, LibraryOrigin, LibraryStatus, VideoStatus
+from core.enums import LibraryKind, LibraryOrigin, LibraryStatus, ProductionStatus, VideoStatus
 from models.library import LibraryItem
 from models.production import Variant
 from services import audit, media, render, storage
+
+log = logging.getLogger(__name__)
 
 VIDEO_TYPES = {"video/mp4": ".mp4", "video/quicktime": ".mov", "video/x-matroska": ".mkv"}
 IMAGE_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
@@ -403,6 +406,46 @@ def add_generated(
     return item
 
 
+def add_generated_image(
+    session: Session,
+    settings: Settings,
+    *,
+    project_id: int,
+    path: Path,
+    title: str,
+    rights: dict[str, Any],
+    tags: list[str],
+) -> LibraryItem:
+    """Store a picture the image AI painted for a production as a ready library image."""
+    info = inspect(settings, path, LibraryKind.IMAGE)
+    stored = storage.store_path(settings, path, "library/image", ".jpg")
+    item = _find_duplicate(session, project_id, stored.sha256)
+    if item is not None:
+        return item
+    thumb = make_thumb(settings, storage.resolve(settings, stored.uri), LibraryKind.IMAGE, None)
+    item = LibraryItem(
+        content_project_id=project_id,
+        kind=LibraryKind.IMAGE,
+        origin=LibraryOrigin.GENERATED,
+        status=LibraryStatus.READY,
+        title=title[:300],
+        filename=None,
+        content_type="image/jpeg",
+        original_uri=stored.uri,
+        original_sha256=stored.sha256,
+        size_bytes=stored.size,
+        width=info.width,
+        height=info.height,
+        orientation=info.orientation,
+        thumb_uri=thumb,
+        rights=rights,
+        tags=tags,
+    )
+    session.add(item)
+    session.flush()
+    return item
+
+
 def usable_image(session: Session, project_id: int, item_id: int) -> LibraryItem:
     """An image a production of ``project_id`` may use (same topic area, ready, not archived)."""
     item = session.get(LibraryItem, item_id)
@@ -505,3 +548,70 @@ def expire_originals(
         done.append({"item_id": item.id, "bytes": size, "archived": keeps_post})
     session.flush()
     return done
+
+
+# --- delete ------------------------------------------------------------------------------
+
+#: Posts that were never approved; they go together with the video.
+_DELETABLE_POST = (VideoStatus.QUALITY_APPROVED, VideoStatus.ARCHIVED)
+
+
+def delete_problem(session: Session, item: LibraryItem) -> str | None:
+    """Why ``item`` must not be deleted (German), or ``None``.
+
+    A video that is approved, planned or already out stays: deleting it would
+    break the publishing history. It can be archived instead.
+    """
+    from models.campaigns import CampaignSubmission
+    from models.library import OwnProduction
+    from models.publishing import Post, PublishingJob
+
+    variants = list(session.scalars(select(Variant).where(Variant.library_item_id == item.id)))
+    if any(v.status not in _DELETABLE_POST for v in variants):
+        return "Schon freigegeben oder veröffentlicht – nur Archivieren möglich"
+    ids = [v.id for v in variants]
+    if ids:
+        for model in (PublishingJob, Post, CampaignSubmission):
+            if session.scalar(select(model.id).where(model.variant_id.in_(ids)).limit(1)):
+                return "Schon veröffentlicht – nur Archivieren möglich"
+    if item.kind == LibraryKind.IMAGE:
+        open_states = (ProductionStatus.DRAFT, ProductionStatus.QUEUED, ProductionStatus.RENDERING)
+        for prod in session.scalars(
+            select(OwnProduction).where(
+                OwnProduction.content_project_id == item.content_project_id,
+                OwnProduction.status.in_(open_states),
+            )
+        ):
+            if any(isinstance(sg, dict) and sg.get("image_item_id") == item.id
+                   for sg in prod.segments or []):  # fmt: skip
+                return f"Bild wird noch verwendet in „{prod.title}“"
+    return None
+
+
+def delete(session: Session, settings: Settings, item: LibraryItem, user_id: int | None) -> None:
+    """Delete ``item`` with its files and its never approved posts; raises
+    :class:`LibraryError` when :func:`delete_problem` finds a reason not to."""
+    problem = delete_problem(session, item)
+    if problem:
+        raise LibraryError(409, problem)
+    for variant in session.scalars(select(Variant).where(Variant.library_item_id == item.id)):
+        session.delete(variant)
+    session.flush()
+    uris = {u for u in (item.original_uri, item.rendition_uri, item.thumb_uri) if u}
+    audit.record(
+        session,
+        "library.deleted",
+        user_id=user_id,
+        entity_type="library_items",
+        entity_id=item.id,
+        before={"title": item.title, "kind": item.kind.value},
+    )
+    session.delete(item)
+    session.flush()
+    for uri in uris:
+        try:
+            path = storage.resolve(settings, uri)
+            if path.is_file():
+                path.unlink()
+        except (storage.StorageError, OSError):
+            log.warning("library file not deleted", extra={"uri": uri})

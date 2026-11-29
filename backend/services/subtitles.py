@@ -8,6 +8,8 @@ burning into the video.
 Position: bottom centre, raised to ``SAFE_BOTTOM`` of the frame height so captions
 stay clear of the platform buttons and descriptions that cover the lower part of
 Shorts, TikTok and Reels; side margins keep text off the right-hand icon column.
+Lines are wrapped by their measured pixel width (:mod:`services.textfit`), so no
+line runs past the frame edge.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from core.config import Settings
+from services import textfit
 from services.voice import Segment
 
 MAX_LINE_CHARS = 32
@@ -28,6 +31,12 @@ MAX_CPS = 17.0  # characters per second, common reading-speed limit
 SAFE_BOTTOM = 0.22  # share of the frame height kept free at the bottom
 SAFE_SIDE = 0.08
 FONT = "DejaVu Sans"
+#: Reference frame of the burned-in captions (all productions are 1080 x 1920).
+FRAME_W, FRAME_H = 1080, 1920
+FONT_PX = round(FRAME_H * 0.034)  # 65 px
+OUTLINE_PX = max(2, round(FONT_PX * 0.08))
+#: Usable line width: frame minus side margins and the outline on both sides.
+LINE_PX = FRAME_W * (1 - 2 * SAFE_SIDE) - 2 * OUTLINE_PX
 
 
 @dataclass
@@ -50,7 +59,11 @@ class Cue:
 
 
 def _chunks(text: str) -> list[list[str]]:
-    lines = textwrap.wrap(text, MAX_LINE_CHARS, break_long_words=False)
+    lines = [
+        piece
+        for line in textfit.wrap(text, FONT_PX, LINE_PX)
+        for piece in textwrap.wrap(line, MAX_LINE_CHARS, break_long_words=True)
+    ]
     return [lines[i : i + MAX_LINES] for i in range(0, len(lines), MAX_LINES)] or [[""]]
 
 
@@ -82,6 +95,8 @@ def readability_issues(cues: list[Cue]) -> list[str]:
             issues.append(f"Untertitel {i}: nur {c.end_s - c.start_s:.1f} s sichtbar")
         if any(len(line) > MAX_LINE_CHARS for line in c.lines):
             issues.append(f"Untertitel {i}: Zeile länger als {MAX_LINE_CHARS} Zeichen")
+        elif any(textfit.width(line, FONT_PX) > LINE_PX + 1 for line in c.lines):
+            issues.append(f"Untertitel {i}: Zeile breiter als das Bild")
     return issues
 
 
@@ -115,7 +130,7 @@ def _ass_ts(seconds: float) -> str:
 
 
 def to_ass(cues: list[Cue], width: int, height: int) -> str:
-    size = round(height * 0.034)  # 65 px at 1920
+    size = round(height * 0.034)  # 65 px at 1920 (FONT_PX)
     outline = max(2, round(size * 0.08))
     margin_v = round(height * SAFE_BOTTOM)
     margin_lr = round(width * SAFE_SIDE)

@@ -1383,6 +1383,8 @@ export interface ProductionSegment {
   headline: string;
   text: string;
   image_item_id: number | null;
+  /** English photo motif for the image AI (written by the script AI). */
+  visual?: string;
 }
 
 export interface Production {
@@ -1406,6 +1408,7 @@ export interface Production {
     size_bytes?: number;
     voice?: { provider: string; voice_id: string; spoken_s: number };
     timeline?: { start_s: number; voice_end_s: number; end_s: number }[];
+    pictures?: { painted: number; reused: number; missing: number; note: string | null };
   };
   output_item_id: number | null;
   error_message: string | null;
@@ -1413,6 +1416,8 @@ export interface Production {
   rendered_at: string | null;
   series_id?: number | null;
   series_part?: number | null;
+  /** Started by the production autopilot. */
+  autopilot?: boolean;
 }
 
 /** One post of a series part on a channel. */
@@ -2309,4 +2314,34 @@ export interface HighlightPatch {
   title?: string;
   symbol?: string;
   blurb?: string;
+}
+
+/** Production autopilot (agent 28) per topic area. */
+export interface AutopilotArea {
+  project_id: number;
+  project: string;
+  enabled: boolean;
+  active: boolean;
+  channels: number;
+  languages: string[];
+  per_day: number;
+  stock: number;
+  productions: Record<ProductionStatus, number>;
+  series: number;
+}
+
+export interface AutopilotInfo {
+  areas: AutopilotArea[];
+  /** Why the autopilot cannot produce right now (empty = it can). */
+  blockers: string[];
+  auto_publish: boolean;
+  buffer_days: number;
+  last_run_at: string | null;
+  last_summary: string | null;
+  last_report: Record<string, unknown>;
+}
+
+export interface LibraryDeleteResult {
+  deleted: number[];
+  skipped: { id: number; title: string; reason: string }[];
 }

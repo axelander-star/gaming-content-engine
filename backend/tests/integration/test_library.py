@@ -500,6 +500,6 @@ def test_timeline_and_headline_track() -> None:
         [], [(0.0, 2.0, "Haferflocken richtig lagern und frisch halten")]
     )
     assert (
-        "Headline,Haferflocken\\Nrichtig lagern\\Nund frisch\\Nhalten" in long
+        "Headline,{\\fs86}Haferflocken\\Nrichtig lagern\\Nund frisch halten" in long
         and "{" not in ass.split("[Events]")[1]
     )
