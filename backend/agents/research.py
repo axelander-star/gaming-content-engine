@@ -29,6 +29,7 @@ class ResearchAgent(Agent):
                     "project": result.project,
                     "sources": result.sources,
                     "new_items": result.new_items,
+                    "public_items": result.public_items,
                     "errors": result.errors[:5],
                 }
             )
@@ -38,7 +39,13 @@ class ResearchAgent(Agent):
             {"projects": len(results), "new_items": sum(r["new_items"] for r in results)},
             "; ".join(
                 f"{r['project']}: {r['new_items']} neue Einträge aus {r['sources'] or 'Beispiel'}"
-                f"-Quellen" + (f", {len(r['errors'])} Fehler" if r["errors"] else "")
+                f"-Quellen"
+                + (
+                    f" (davon {r['public_items']} aus Google News/Wikipedia)"
+                    if r["public_items"]
+                    else ""
+                )
+                + (f", {len(r['errors'])} Fehler" if r["errors"] else "")
                 for r in results
             )
             or "Kein aktiver Themenbereich.",

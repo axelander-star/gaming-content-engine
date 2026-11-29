@@ -65,8 +65,8 @@ function RunProgress({ run }: { run: ResearchRunStatus }) {
   } else {
     summary =
       run.new_items > 0
-        ? `Fertig: ${run.new_items} neue Einträge gelesen, aber keine passende neue Idee. Versuch es später erneut oder ergänze Quellen.`
-        : "Fertig: Die Quellen hatten nichts Neues. Neue Meldungen kommen meist im Lauf des Tages, oder ergänze unten weitere Quellen.";
+        ? `Fertig: ${run.new_items} neue Einträge gelesen, aber keine neue Idee. Schau unter den Schritten nach dem Grund (zum Beispiel KI nicht verfügbar).`
+        : "Fertig, aber keine neue Idee. Schau unter den Schritten nach dem Grund (zum Beispiel KI nicht verfügbar).";
   }
   return (
     <div className={`run-progress${working ? " is-working" : ""}`} role="status" aria-live="polite">
@@ -323,10 +323,18 @@ function SourcesPanel({
           {sources.mode === "live" ? "Live: Feeds werden abgerufen" : "Test: Beispiel-Feeds, kein Abruf"}
         </Badge>
       </div>
+      {sources.public_sources && (
+        <p className="muted small">
+          Immer dabei, ohne dass du etwas einträgst: Google News zum Namen und zu den Unterthemen
+          jedes Themenbereichs sowie Wikipedia („An diesem Tag“ und gerade viel gelesen). Findet
+          die Recherche nichts Frisches, schreibt die KI zeitlose Ideen aus der Themenbeschreibung.
+        </p>
+      )}
       {sources.sources.length === 0 ? (
         <p className="muted small">
-          Noch keine Feeds. Im Testmodus nutzt jeder Themenbereich einen Beispiel-Feed aus seinen
-          Unterthemen.
+          {sources.mode === "live"
+            ? "Keine eigenen Feeds. Unten kannst du weitere RSS-Feeds ergänzen."
+            : "Noch keine Feeds. Im Testmodus nutzt jeder Themenbereich einen Beispiel-Feed aus seinen Unterthemen."}
         </p>
       ) : (
         <ul className="feed">

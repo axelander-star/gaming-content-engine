@@ -62,7 +62,9 @@ def score(
 ) -> Scores:
     newest = max((i.published_at or i.fetched_at for i in items), default=None)
     hours = (now - newest).total_seconds() / 3600 if newest else None
-    if hours is None:
+    if not items:
+        trend, age = 40, "ohne aktuelle Quelle, aus der Themenbeschreibung"
+    elif hours is None:
         trend, age = 45, "Alter der Quelle unbekannt"
     elif hours <= 24:
         trend, age = 90, "Quelle aus den letzten 24 Stunden"
@@ -99,8 +101,9 @@ def score(
         + WEIGHTS["effort"] * (100 - effort)
         + WEIGHTS["rights"] * (100 - rights)
     )
+    sources = f", {len(items)} Quelle{'n' if len(items) != 1 else ''}" if items else ""
     reasoning = (
-        f"Trend {trend} ({age}, {len(items)} Quelle{'n' if len(items) != 1 else ''}); "
+        f"Trend {trend} ({age}{sources}); "
         f"Passung {fit} ({', '.join(fit_why) or 'Themenbereich allgemein'}); "
         f"Aufwand {effort} ({FORMAT_LABELS.get(fmt, fmt)}); "
         f"Rechte-Risiko {rights} ({rights_why})."
@@ -213,6 +216,68 @@ def _same_title(a: str, b: str) -> bool:
     return norm.sub("", _fold(a)) == norm.sub("", _fold(b))
 
 
+TOPIC_SYSTEM = (
+    "Du entwickelst Videoideen für einen Themenbereich einer privaten Content-Plattform. "
+    "Videos werden selbst produziert (Text, Stimme, eigene Bilder); fremde Videos werden "
+    "nicht wiederverwendet. Es gibt gerade keine frischen Meldungen: Schlage zeitlose, "
+    "überprüfbare Themen vor, die zur Zielgruppe passen und sich in 30 bis 60 Sekunden "
+    "erzählen lassen (konkrete Fakten, Zahlen, Vergleiche, Überraschungen). Erfinde keine "
+    "Fakten; nenne nur, was sich in seriösen Quellen nachprüfen lässt.\n"
+    "Antworte nur mit JSON in dieser Form:\n"
+    '{"ideas": [{"title": "...", "pitch": "...", "format": "short|explainer|long", '
+    '"needs_third_party_material": false}]}\n'
+    "title: höchstens 90 Zeichen, deutsch. pitch: 1–3 Sätze, was das Video zeigt und welcher "
+    "Fakt den Einstieg trägt."
+)
+
+#: evergreen angles for test ideas without research items (mock provider only)
+_TOPIC_ANGLES = (
+    "{t}: Der Fakt, den fast niemand kennt",
+    "Drei Zahlen zu {t}, die dich umhauen",
+    "{t} – Mythos oder Wahrheit?",
+    "Was wäre, wenn es {t} nicht gäbe?",
+    "{t} im Vergleich: größer, schneller, verrückter",
+    "Die kurioseste Geschichte über {t}",
+)
+
+
+def _topic_prompt(
+    project: ContentProject, focus: list[str], n: int, occasions: list[str], taken: list[str]
+) -> str:
+    return "\n".join(
+        [
+            f"Themenbereich: {project.name}",
+            f"Beschreibung: {project.description or '–'}",
+            f"Unterthemen: {', '.join(map(str, project.subtopics or [])) or '–'}",
+            f"Zielgruppe: {project.audience or '–'}",
+            f"Tonalität: {project.tone or '–'}",
+            f"Schwerpunkte gerade: {', '.join(focus) or 'keine'}",
+            "Anlässe bald (nur nutzen, wenn es zum Thema passt): "
+            + (", ".join(occasions) or "keine"),
+            "Schon vorhandene Ideen (nicht wiederholen): " + ("; ".join(taken[-40:]) or "keine"),
+            f"Schlage {n} verschiedene Ideen vor, Schwerpunkte zuerst.",
+        ]
+    )
+
+
+def _topic_mock_answer(project: ContentProject, focus: list[str], n: int, day: date) -> str:
+    topics = [*focus, *[str(s) for s in project.subtopics or []]] or [project.name]
+    ideas = []
+    for i in range(n):
+        topic = topics[i % len(topics)]
+        angle = _TOPIC_ANGLES[(i + day.toordinal()) % len(_TOPIC_ANGLES)]
+        ideas.append(
+            {
+                "title": angle.format(t=topic)[:90],
+                "pitch": f"Eigenes Kurzvideo zu {topic}: ein überprüfbarer Fakt als Einstieg, "
+                "dann zwei schnelle Belege. (Testidee)",
+                "format": "short",
+                "needs_third_party_material": False,
+            }
+        )
+    return json.dumps({"ideas": ideas}, ensure_ascii=False)
+
+
 @dataclass
 class DraftResult:
     project: str
@@ -231,34 +296,22 @@ def draft(
     agent_run_id: int | None = None,
     now: datetime | None = None,
 ) -> DraftResult:
-    """Draft up to ``ideas_per_run`` ideas for ``project`` from unused research items.
+    """Draft up to ``ideas_per_run`` ideas for ``project``.
 
-    Raises the errors of :func:`services.ai.generate` (blocked, refused, failed).
+    Ideas come from unused research items first. Without fresh items (or when
+    none of them gave a usable idea) the AI drafts evergreen ideas from the area's
+    description, so a run never ends empty-handed. Uses the free model while the
+    operator setting is still "mock" and Cloudflare is set up. Raises the errors
+    of :func:`services.ai.generate` (blocked, refused, failed).
     """
     now = now or datetime.now(UTC)
     n = settings.ideas_per_run
     items = research.recent_items(session, project.id, limit=40)
-    if not items:
-        return DraftResult(project.name, 0, [], 0, ai.selected_provider(session), None)
     focus = _focus_topics(session, settings, project.id)
     occasions = _occasions(session, settings, project)
     by_id = {i.id: i for i in items}
     project_id, project_name = project.id, project.name
     subtopics = [str(s) for s in project.subtopics or []]
-    result = ai.generate(
-        session,
-        settings,
-        ai.AIRequest(
-            purpose="ideas",
-            tier="reasoning",
-            messages=[ai.AIMessage("user", _prompt(project, items, focus, n, occasions))],
-            system=SYSTEM,
-            max_tokens=2500,
-            mock=lambda _req: _mock_answer(items, focus, n),
-            content_project_id=project_id,
-            agent_run_id=agent_run_id,
-        ),
-    )
     existing = list(
         session.scalars(
             select(Idea.title).where(
@@ -269,20 +322,16 @@ def draft(
     )
     created: list[Idea] = []
     skipped = 0
-    for raw in parse_answer(result.text)[:n]:
+    provider = ai.selected_provider(session)
+    call_id: int | None = None
+
+    def add(raw: dict[str, Any], used: list[ResearchItem], result: ai.AIResult) -> bool:
         title = " ".join(str(raw.get("title") or "").split())[:200]
         pitch = " ".join(str(raw.get("pitch") or "").split())[:2000]
         fmt = str(raw.get("format") or "short")
         fmt = fmt if fmt in FORMATS else "short"
-        raw_ids = raw.get("item_ids")
-        ids: list[Any] = raw_ids if isinstance(raw_ids, list) else []
-        used = [by_id[i] for i in ids if isinstance(i, int) and i in by_id]
-        if len(title) < 3 or not pitch or not used:
-            skipped += 1
-            continue
-        if any(_same_title(title, t) for t in existing):
-            skipped += 1
-            continue
+        if len(title) < 3 or not pitch or any(_same_title(title, t) for t in existing):
+            return False
         third_party = bool(raw.get("needs_third_party_material"))
         s = score(used, f"{title} {pitch}", fmt, third_party, subtopics, focus, now)
         idea = Idea(
@@ -307,8 +356,57 @@ def draft(
             item.used_at = now
         existing.append(title)
         created.append(idea)
+        return True
+
+    if items:
+        result = ai.generate(
+            session,
+            settings,
+            ai.AIRequest(
+                purpose="ideas",
+                tier="reasoning",
+                messages=[ai.AIMessage("user", _prompt(project, items, focus, n, occasions))],
+                system=SYSTEM,
+                max_tokens=2500,
+                mock=lambda _req: _mock_answer(items, focus, n),
+                content_project_id=project_id,
+                agent_run_id=agent_run_id,
+                prefer_free=True,
+            ),
+        )
+        provider, call_id = result.provider, result.call_id
+        for raw in parse_answer(result.text)[:n]:
+            raw_ids = raw.get("item_ids")
+            ids: list[Any] = raw_ids if isinstance(raw_ids, list) else []
+            used = [by_id[i] for i in ids if isinstance(i, int) and i in by_id]
+            if not used or not add(raw, used, result):
+                skipped += 1
+
+    if not created:
+        day = planning.today(settings)
+        result = ai.generate(
+            session,
+            settings,
+            ai.AIRequest(
+                purpose="ideas",
+                tier="reasoning",
+                messages=[
+                    ai.AIMessage("user", _topic_prompt(project, focus, n, occasions, existing))
+                ],
+                system=TOPIC_SYSTEM,
+                max_tokens=2500,
+                mock=lambda _req: _topic_mock_answer(project, focus, n, day),
+                content_project_id=project_id,
+                agent_run_id=agent_run_id,
+                prefer_free=True,
+            ),
+        )
+        provider, call_id = result.provider, result.call_id
+        for raw in parse_answer(result.text)[:n]:
+            if not add(raw, [], result):
+                skipped += 1
     session.flush()
-    return DraftResult(project_name, len(items), created, skipped, result.provider, result.call_id)
+    return DraftResult(project_name, len(items), created, skipped, provider, call_id)
 
 
 # --- decisions -----------------------------------------------------------------------
