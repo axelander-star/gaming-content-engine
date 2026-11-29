@@ -96,7 +96,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-24.04
-    needs: [test, frontend]
+    # runs next to the backend tests (not after them): merging still waits for every job
+    needs: [frontend]
     services:
       postgres:
         image: postgres:16-alpine
