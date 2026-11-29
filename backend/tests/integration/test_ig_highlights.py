@@ -293,3 +293,56 @@ def test_story_video_is_a_short_vertical_mp4(settings: Settings, tmp_path: Path)
         check=True,
     )
     assert "h264,1080,1920" in probe.stdout and "aac" in probe.stdout
+
+
+def test_live_with_links_host_sends_pictures_via_image_url(
+    db: Session, settings: Settings, fake: FakeGoogle, api: TestClient
+) -> None:
+    """Regression 29.11.2026: the video upload to rupload.facebook.com failed five times;
+    with the public links host Meta fetches the JPEG itself."""
+    s = live(settings).model_copy(update={"public_links_base_url": "https://links.example"})
+    api.app.dependency_overrides[get_settings] = lambda: s  # type: ignore[attr-defined]
+    ig, _ = instagram(db, s)
+    items = ig_highlights.request_publish(db, s, ig, None)
+    db.commit()
+    url = ig_highlights.public_story_url(s, items[0], 0)
+    assert url is not None and url.startswith("https://links.example/hl/")
+    # while queued Meta can fetch the picture without login; a wrong token gets nothing
+    path = url.removeprefix("https://links.example")
+    assert api.get(f"/api/public{path}").headers["content-type"] == "image/jpeg"
+    assert api.get(f"/api/public{path[:-6]}000.jpg").status_code == 404
+    fake.on("POST", f"{G}/1784/media?", httpx.Response(200, json={"id": "C1"}))
+    fake.on("GET", f"{G}/C1?", httpx.Response(200, json={"status_code": "FINISHED"}))
+    fake.on("POST", f"{G}/1784/media_publish", httpx.Response(200, json={"id": "M1"}))
+
+    res = ig_highlights.publish_queued(db, s, ig)
+
+    assert res.failed is None and res.posted == sum(len(r.stories) for r in items)
+    containers = fake.sent("POST", f"{G}/1784/media?")
+    assert all(
+        c.url.params["image_url"].startswith("https://links.example/hl/") for c in containers
+    )
+    assert fake.sent("POST", "https://rupload.facebook.com") == []
+    # once out, the address is closed again
+    assert api.get(f"/api/public{path}").status_code == 404
+
+
+def test_upload_failure_names_the_last_answer(
+    db: Session, settings: Settings, fake: FakeGoogle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = live(settings)
+    ig, _ = instagram(db, s)
+    monkeypatch.setattr(ig_highlights, "story_video", fake_video)
+    monkeypatch.setattr("time.sleep", lambda _s: None)
+    fake.on("GET", f"{G}/1784/content_publishing_limit", httpx.Response(200, json={"data": []}))
+    fake.on(
+        "POST",
+        f"{G}/1784/media?",
+        httpx.Response(200, json={"id": "C1", "uri": "https://rupload.facebook.com/x"}),
+    )
+    fake.on("POST", "https://rupload.facebook.com/x", httpx.Response(503, text="busy"))
+    ig_highlights.request_publish(db, s, ig, None)
+
+    res = ig_highlights.publish_queued(db, s, ig)
+
+    assert res.failed and "HTTP 503: busy" in res.failed

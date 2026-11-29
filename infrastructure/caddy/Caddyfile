@@ -73,7 +73,8 @@ http://:8081 {
 # Public bio-link pages (Ausbau A8): own hostname, e.g. links.<domain>, tunnel ->
 # http://caddy:8082, WITHOUT Cloudflare Access. Only the page, the newsletter
 # sign-up/confirm/unsubscribe and the affiliate redirect reach the backend; the
-# dashboard, the login and every other API path are not routed here.
+# dashboard, the login and every other API path are not routed here. Story
+# pictures (hl/...) are served only while Meta fetches them for publishing.
 http://:8082 {
 	encode zstd gzip
 	header {
@@ -86,7 +87,7 @@ http://:8082 {
 		-Server
 	}
 	@public {
-		path_regexp public ^/(l/[a-z0-9-]+(/newsletter)?|n/(confirm|unsubscribe)/[A-Za-z0-9_-]+|go/[0-9]+)$
+		path_regexp public ^/(l/[a-z0-9-]+(/newsletter)?|n/(confirm|unsubscribe)/[A-Za-z0-9_-]+|go/[0-9]+|hl/[0-9]+/[0-9]+/[0-9a-f]{32}\.jpg)$
 	}
 	handle @public {
 		rewrite * /api/public{path}

@@ -28,6 +28,8 @@ So the engine does everything up to the last few taps:
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import io
 import logging
 import subprocess
@@ -589,7 +591,13 @@ def story_video(settings: Settings, jpeg: Path, out: Path) -> Path:
     return out
 
 
-def _post_one(session: Session, settings: Settings, cred: ChannelCredential, uri: str) -> str:
+def _post_one(
+    session: Session,
+    settings: Settings,
+    cred: ChannelCredential,
+    uri: str,
+    public_url: str | None = None,
+) -> str:
     path = storage.resolve(settings, uri)
     ig_id = str(cred.external_account_id)
     if cred.provider == instagram.PROVIDER:
@@ -608,6 +616,12 @@ def _post_one(session: Session, settings: Settings, cred: ChannelCredential, uri
             r2.delete(settings, key)
         return res.external_id
     token = crypto.decrypt(settings, cred.access_token_enc or "")
+    if public_url is not None:
+        # Meta fetches the picture from the public address (links host); no video needed
+        return meta.publish_story_image(
+            token, ig_id, public_url, polls=settings.publish_status_polls,
+            interval=min(settings.publish_status_interval_seconds, 10.0),
+        ).external_id  # fmt: skip
     with tempfile.TemporaryDirectory() as tmp:
         video = story_video(settings, path, Path(tmp) / "story.mp4")
         res = meta.publish_instagram(
@@ -653,7 +667,8 @@ def publish_queued(
                     continue
                 if is_live:
                     cred = cred or _credential(session, channel)
-                    s["media_id"] = _post_one(session, settings, cred, str(s["uri"]))
+                    url = public_story_url(settings, row, stories.index(s))
+                    s["media_id"] = _post_one(session, settings, cred, str(s["uri"]), url)
                     result.posted += 1
                 else:
                     s["media_id"] = f"mock-story-{uuid.uuid4().hex[:8]}"
@@ -695,6 +710,41 @@ def publish_job(channel_id: int) -> dict[str, Any]:
         if channel is None:
             return {"error": "channel not found"}
         return publish_queued(session, get_settings(), channel).as_dict()
+
+
+def story_token(settings: Settings, row: InstagramHighlight, index: int) -> str:
+    """Unguessable part of the public address of one story picture."""
+    uri = str((row.stories or [])[index]["uri"])
+    msg = f"highlight-story:{row.id}:{index}:{uri}".encode()
+    key = settings.secret_key.get_secret_value().encode()
+    return hmac.new(key, msg, hashlib.sha256).hexdigest()[:32]
+
+
+def public_story_url(settings: Settings, row: InstagramHighlight, index: int) -> str | None:
+    """Address Meta fetches the picture from; only served while the story is queued.
+
+    Uses the public links host (``PUBLIC_LINKS_BASE_URL``); without it the story
+    goes out as a short video through the resumable upload instead."""
+    base = settings.public_links_base_url.rstrip("/")
+    if not base:
+        return None
+    return f"{base}/hl/{row.id}/{index}/{story_token(settings, row, index)}.jpg"
+
+
+def public_story_path(
+    session: Session, settings: Settings, highlight_id: int, index: int, token: str
+) -> Path | None:
+    """The picture behind a public story address, or None (wrong token, not queued)."""
+    row = session.get(InstagramHighlight, highlight_id)
+    if row is None or row.status != "queued" or not 0 <= index < len(row.stories or []):
+        return None
+    if not hmac.compare_digest(story_token(settings, row, index), token):
+        return None
+    try:
+        path = storage.resolve(settings, str(row.stories[index]["uri"]))
+    except storage.StorageError:
+        return None
+    return path if path.exists() else None
 
 
 # --- guide and download -------------------------------------------------------------
