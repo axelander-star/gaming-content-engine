@@ -24,7 +24,7 @@ from models.access import User
 from models.planning import EditorialDay
 from models.projects import ContentProject
 from models.research import Idea, ResearchItem, ResearchSource
-from services import ai, ideas, orchestrator, planning, research
+from services import ai, ideas, orchestrator, planning, research, trend_feed
 from services.controls import update_operations
 from services.seed import seed_base_data
 from tests.conftest import login
@@ -250,8 +250,10 @@ def test_scores_are_transparent() -> None:
     now = datetime(2026, 11, 15, 12, tzinfo=UTC)
     item = ResearchItem(title="x", published_at=now - timedelta(hours=2), fetched_at=now)
     own = ideas.score([item], "GTA 6 erklärt", "short", False, ["GTA"], ["GTA 6"], now)
-    assert (own.trend, own.fit, own.effort, own.rights) == (90, 100, 30, 15)
-    assert own.total == round(0.35 * 90 + 0.35 * 100 + 0.15 * 70 + 0.15 * 85)
+    assert (own.trend, own.fit, own.effort, own.rights) == (70, 100, 30, 15)
+    assert own.total == round(0.5 * 70 + 0.3 * 100 + 0.1 * 70 + 0.1 * 85)
+    item.heat = 92  # trend numbers beat the age of a plain news item
+    assert ideas.score([item], "x", "short", False, [], [], now).trend == 92
     risky = ideas.score([item], "Clip-Zusammenschnitt", "long", True, [], [], now)
     assert risky.rights == ideas.RIGHTS_THIRD_PARTY and risky.total < own.total
     assert "nur mit Lizenz" in risky.reasoning
@@ -493,32 +495,40 @@ def test_ideas_page_sorts_and_pages(
     assert api.get("/api/ideas/page", params={"sort": "nonsense"}).status_code == 422
 
 
-# --- built-in public sources (Google News, Wikipedia) --------------------------------
+# --- built-in trend and news sources ------------------------------------------------
 
-ON_THIS_DAY = (
-    b'{"selected": [{"text": "Erster Flug eines Hei\\u00dfluftballons mit Menschen.",'
-    b' "year": 1783, "pages": [{"title": "Montgolfi\\u00e8re", "extract": "Ein Ballon.",'
-    b' "content_urls": {"desktop": {"page": "https://de.wikipedia.org/wiki/Montgolfiere"}}}]},'
-    b' {"text": "ohne Jahr"}]}'
-)
-MOST_READ = (
-    b'{"items": [{"articles": [{"article": "Wikipedia:Hauptseite", "views": 900000},'
-    b' {"article": "Spezial:Suche", "views": 50000},'
-    b' {"article": "Mariana-Graben", "views": 41234}]}]}'
-)
+TRENDS_RSS = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0"><channel>
+<item><title>GTA 6</title><ht:approx_traffic>200.000+</ht:approx_traffic>
+<pubDate>Sun, 29 Nov 2026 09:00:00 +0000</pubDate>
+<ht:news_item><ht:news_item_title>Neuer Trailer bricht Rekorde</ht:news_item_title>
+<ht:news_item_url>https://news.example.com/gta</ht:news_item_url></ht:news_item></item>
+<item><title>Wetter Berlin</title><ht:approx_traffic>2.000+</ht:approx_traffic>
+<pubDate>Sun, 29 Nov 2026 08:00:00 +0000</pubDate></item>
+</channel></rss>"""
+
+NOW = datetime(2026, 11, 29, 14, tzinfo=UTC)
 
 
-def test_public_sources_are_parsed() -> None:
-    now = datetime(2026, 11, 29, 14, tzinfo=UTC)
-    [event] = research.parse_on_this_day(ON_THIS_DAY, "de", now)
-    assert event.title.startswith("Heute vor 243 Jahren (1783): Erster Flug")
-    assert event.url == "https://de.wikipedia.org/wiki/Montgolfiere"
-    assert event.published_at == datetime(2026, 11, 29, tzinfo=UTC)
-    [top] = research.parse_most_read(MOST_READ, "de", now - timedelta(days=1))
-    assert top.title == "Gerade viel gelesen auf Wikipedia: Mariana-Graben (41.234 Aufrufe)"
-    assert top.url == "https://de.wikipedia.org/wiki/Mariana-Graben"
+def _video(vid: str, title: str, views: int, hours_ago: int) -> dict[str, Any]:
+    published = (NOW - timedelta(hours=hours_ago)).isoformat().replace("+00:00", "Z")
+    return {
+        "id": vid,
+        "snippet": {"title": title, "channelTitle": "Kanal", "publishedAt": published},
+        "statistics": {"viewCount": str(views), "likeCount": "10", "commentCount": "2"},
+    }
+
+
+def test_trend_parsing_and_heat() -> None:
+    hot, small = trend_feed.parse_google_trends(TRENDS_RSS, "DE")
+    assert hot.title == "Google-Suchtrend Deutschland: „GTA 6“ (200.000+ Suchen)"
+    assert hot.url == "https://news.example.com/gta" and hot.heat == trend_feed.search_heat(200_000)
+    assert hot.summary == "Dazu in den Nachrichten: Neuer Trailer bricht Rekorde"
+    assert (hot.heat or 0) > (small.heat or 0)
+    assert trend_feed.youtube_heat(1_000) == 75 and trend_feed.youtube_heat(100_000) == 100
+    assert trend_feed.search_heat(10_000) == 78
     with pytest.raises(research.FeedError):
-        research.parse_most_read(b"[]", "de", now)
+        trend_feed.parse_google_trends(BOMB, "DE")
 
 
 def test_news_queries_use_name_and_subtopics(projects: dict[str, ContentProject]) -> None:
@@ -530,38 +540,140 @@ def test_news_queries_use_name_and_subtopics(projects: dict[str, ContentProject]
     assert url.endswith("&hl=de&gl=DE&ceid=DE:de")
 
 
-def test_production_reads_public_sources_even_in_mock_mode(
-    db: Session, projects: dict[str, ContentProject], monkeypatch: pytest.MonkeyPatch
+@pytest.fixture
+def fun(db: Session) -> ContentProject:
+    project = ContentProject(
+        slug="unterhaltung",
+        name="Unterhaltung",
+        languages=["de"],
+        subtopics=["Krasse Fakten", "Gaming-Kurioses"],
+        priority=300,
+    )
+    db.add(project)
+    db.flush()
+    return project
+
+
+def test_production_reads_trends_even_in_mock_mode(
+    db: Session, fun: ContentProject, redis_client: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The reported bug: in production the research found nothing within seconds."""
-    food = projects["food"]
+    """The reported bugs: nothing at all in production, then banal sources instead of trends."""
     fetched: list[str] = []
 
     def fake_fetch(url: str, _s: Settings) -> bytes:
         fetched.append(url)
-        if "onthisday" in url:
-            return ON_THIS_DAY
-        if "pageviews" in url:
-            raise research.FeedError("HTTP 404")
-        return RSS
+        return TRENDS_RSS if "trends.google.com" in url else RSS
+
+    api_calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        api_calls.append(f"{request.url.host}{request.url.path}")
+        if request.url.host == "id.twitch.tv":
+            return httpx.Response(200, json={"access_token": "t", "expires_in": 3600})
+        if request.url.path == "/helix/streams":
+            assert request.url.params["language"] == "de"
+            assert request.headers["Authorization"] == "Bearer t"
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {
+                            "game_name": "Just Chatting",
+                            "viewer_count": 9000,
+                            "user_name": "A",
+                            "user_login": "a",
+                            "title": "Reaktion auf alles",
+                        },
+                        {
+                            "game_name": "Just Chatting",
+                            "viewer_count": 1000,
+                            "user_name": "B",
+                            "user_login": "b",
+                            "title": "Talk",
+                        },
+                        {
+                            "game_name": "Minecraft",
+                            "viewer_count": 2500,
+                            "user_name": "C",
+                            "user_login": "c",
+                            "title": "Hardcore Tag 100",
+                        },
+                    ]
+                },
+            )
+        assert request.url.params["regionCode"] == "DE"
+        assert request.url.params["key"] == "yt-key"
+        if request.url.params.get("videoCategoryId") == "24":
+            return httpx.Response(
+                200, json={"items": [_video("v1", "Ich habe 24 Stunden überlebt", 500_000, 10)]}
+            )
+        return httpx.Response(
+            200,
+            json={
+                "items": [
+                    _video("v1", "Ich habe 24 Stunden überlebt", 500_000, 10),
+                    _video("v2", "Kleines Video", 2_000, 20),
+                ]
+            },
+        )
 
     monkeypatch.setattr(research, "fetcher", fake_fetch)
-    prod = get_settings().model_copy(update={"sample_data": False})
+    monkeypatch.setattr(trend_feed, "TRANSPORT", httpx.MockTransport(handler))
+    prod = get_settings().model_copy(
+        update={
+            "sample_data": False,
+            "youtube_api_key": SecretStr("yt-key"),
+            "twitch_client_id": "cid",
+            "twitch_client_secret": SecretStr("secret"),
+        }
+    )
     assert prod.research_sources_mode == "mock" and prod.research_public_enabled
-    now = datetime(2026, 11, 29, 14, tzinfo=UTC)
-    result = research.collect(db, prod, food, now)
-    assert [u.split("?")[0] for u in fetched[:3]] == ["https://news.google.com/rss/search"] * 3
-    assert any("onthisday/selected/11/29" in u for u in fetched)
-    assert any("pageviews/top/de.wikipedia/all-access/2026/11/28" in u for u in fetched)
-    # the same RSS behind three searches counts once (GUIDs), plus one anniversary
-    assert result.public_items == result.new_items == 3
-    assert result.errors == ["Wikipedia: meistgelesen: HTTP 404"]
-    items = db.scalars(select(ResearchItem)).all()
-    assert all(not i.is_mock and i.source_id is None for i in items)
+    result = research.collect(db, prod, fun, NOW, redis=redis_client)
+    assert result.errors == []
+    assert fetched[0] == "https://trends.google.com/trending/rss?geo=DE"
+    assert sum("news.google.com" in u for u in fetched) == 3  # name + two sub-topics
+    assert "www.googleapis.com/youtube/v3/videos" in api_calls
+    assert "api.twitch.tv/helix/streams" in api_calls
+    assert not any("wikipedia" in u or "wikimedia" in u for u in fetched + api_calls)
 
-    # ideas then come from these items, not from the description
-    drafted = ideas.draft(db, prod, food, now=now)
-    assert drafted.items == 3 and drafted.ideas and all(i.sources for i in drafted.ideas)
+    items = research.recent_items(db, fun.id, days=3650)
+    titles = [i.title for i in items]
+    # hottest first: the YouTube chart video, Twitch's top category, then search trends
+    assert titles[0].startswith("YouTube-Trend Deutschland (Unterhaltung): Ich habe 24 Stunden")
+    assert any(
+        t.startswith("Twitch live (deutschsprachig): Just Chatting mit 10.000") for t in titles
+    )
+    assert any("„GTA 6“" in t for t in titles)
+    assert [i.heat for i in items if i.heat is not None] == sorted(
+        (i.heat for i in items if i.heat is not None), reverse=True
+    )
+    news = [i for i in items if i.heat is None]
+    assert news and all(not i.is_mock and i.source_id is None for i in items)
+
+    drafted = ideas.draft(db, prod, fun, now=NOW)
+    best = max(drafted.ideas, key=lambda i: i.score)
+    assert "Ich habe 24 Stunden" in best.title
+    assert best.trend_score == items[0].heat and "Trenddaten" in best.reasoning
+
+
+def test_trends_without_keys_use_only_free_feeds(
+    db: Session, fun: ContentProject, redis_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_api(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"API call without key: {request.url.host}")
+
+    monkeypatch.setattr(research, "fetcher", lambda url, _s: TRENDS_RSS if "trends" in url else RSS)
+    monkeypatch.setattr(trend_feed, "TRANSPORT", httpx.MockTransport(no_api))
+    prod = get_settings().model_copy(
+        update={
+            "sample_data": False,
+            "youtube_api_key": SecretStr(""),
+            "twitch_client_id": "",
+            "twitch_client_secret": SecretStr(""),
+        }
+    )
+    result = research.collect(db, prod, fun, NOW, redis=redis_client)
+    assert result.errors == [] and result.public_items == 4  # 2 search trends + 2 news
 
 
 def test_development_keeps_mock_feeds_without_network(

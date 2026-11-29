@@ -45,7 +45,7 @@ class SourceOut(BaseModel):
 
 class SourcesOut(BaseModel):
     mode: Literal["mock", "live"]
-    #: Google News and Wikipedia are read for every area in addition to its feeds
+    #: trend sources and Google News are read for every area in addition to its feeds
     public_sources: bool = False
     sources: list[SourceOut]
 

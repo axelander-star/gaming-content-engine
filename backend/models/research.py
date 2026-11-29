@@ -72,6 +72,9 @@ class ResearchItem(IdMixin, Base):
         DateTime(timezone=True), server_default=func.now(), index=True
     )
     is_mock: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    #: Reach potential 0–100 from trend numbers (views per hour, live viewers, search
+    #: volume); ``None`` for plain news items, which are rated by age only.
+    heat: Mapped[int | None] = mapped_column(Integer)
     #: Set once an idea was drafted from this item.
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
