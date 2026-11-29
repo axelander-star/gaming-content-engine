@@ -237,7 +237,13 @@ def test_mock_ideas_are_scored_with_sources(
     left = len(research._MOCK_HEADLINES) - settings.ideas_per_run
     again = ideas.draft(db, settings, food)  # only the unused items are left
     assert len(again.ideas) == left
-    assert ideas.draft(db, settings, food).ideas == []
+    # no fresh items left: evergreen ideas from the area's description instead of nothing
+    topic = ideas.draft(db, settings, food)
+    assert topic.items == 0 and topic.ideas
+    assert all(i.sources == [] for i in topic.ideas)
+    assert all("aus der Themenbeschreibung" in i.reasoning for i in topic.ideas)
+    assert all(i.trend_score == 40 for i in topic.ideas)
+    assert ideas.draft(db, settings, food).ideas == []  # same titles are not repeated
 
 
 def test_scores_are_transparent() -> None:
@@ -485,3 +491,95 @@ def test_ideas_page_sorts_and_pages(
     trends = [i["trend_score"] for i in by_trend]
     assert trends == sorted(trends, reverse=True)
     assert api.get("/api/ideas/page", params={"sort": "nonsense"}).status_code == 422
+
+
+# --- built-in public sources (Google News, Wikipedia) --------------------------------
+
+ON_THIS_DAY = (
+    b'{"selected": [{"text": "Erster Flug eines Hei\\u00dfluftballons mit Menschen.",'
+    b' "year": 1783, "pages": [{"title": "Montgolfi\\u00e8re", "extract": "Ein Ballon.",'
+    b' "content_urls": {"desktop": {"page": "https://de.wikipedia.org/wiki/Montgolfiere"}}}]},'
+    b' {"text": "ohne Jahr"}]}'
+)
+MOST_READ = (
+    b'{"items": [{"articles": [{"article": "Wikipedia:Hauptseite", "views": 900000},'
+    b' {"article": "Spezial:Suche", "views": 50000},'
+    b' {"article": "Mariana-Graben", "views": 41234}]}]}'
+)
+
+
+def test_public_sources_are_parsed() -> None:
+    now = datetime(2026, 11, 29, 14, tzinfo=UTC)
+    [event] = research.parse_on_this_day(ON_THIS_DAY, "de", now)
+    assert event.title.startswith("Heute vor 243 Jahren (1783): Erster Flug")
+    assert event.url == "https://de.wikipedia.org/wiki/Montgolfiere"
+    assert event.published_at == datetime(2026, 11, 29, tzinfo=UTC)
+    [top] = research.parse_most_read(MOST_READ, "de", now - timedelta(days=1))
+    assert top.title == "Gerade viel gelesen auf Wikipedia: Mariana-Graben (41.234 Aufrufe)"
+    assert top.url == "https://de.wikipedia.org/wiki/Mariana-Graben"
+    with pytest.raises(research.FeedError):
+        research.parse_most_read(b"[]", "de", now)
+
+
+def test_news_queries_use_name_and_subtopics(projects: dict[str, ContentProject]) -> None:
+    food = projects["food"]
+    food.subtopics = ["Meal Prep", "rezepte", "Rezepte", "Snacks", "Brot", "Kuchen"]
+    assert research.news_queries(food) == ["Ernährung", "Meal Prep", "rezepte", "Snacks", "Brot"]
+    url = research.news_url("Meal Prep", "de")
+    assert url.startswith("https://news.google.com/rss/search?q=Meal+Prep+when%3A7d")
+    assert url.endswith("&hl=de&gl=DE&ceid=DE:de")
+
+
+def test_production_reads_public_sources_even_in_mock_mode(
+    db: Session, projects: dict[str, ContentProject], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reported bug: in production the research found nothing within seconds."""
+    food = projects["food"]
+    fetched: list[str] = []
+
+    def fake_fetch(url: str, _s: Settings) -> bytes:
+        fetched.append(url)
+        if "onthisday" in url:
+            return ON_THIS_DAY
+        if "pageviews" in url:
+            raise research.FeedError("HTTP 404")
+        return RSS
+
+    monkeypatch.setattr(research, "fetcher", fake_fetch)
+    prod = get_settings().model_copy(update={"sample_data": False})
+    assert prod.research_sources_mode == "mock" and prod.research_public_enabled
+    now = datetime(2026, 11, 29, 14, tzinfo=UTC)
+    result = research.collect(db, prod, food, now)
+    assert [u.split("?")[0] for u in fetched[:3]] == ["https://news.google.com/rss/search"] * 3
+    assert any("onthisday/selected/11/29" in u for u in fetched)
+    assert any("pageviews/top/de.wikipedia/all-access/2026/11/28" in u for u in fetched)
+    # the same RSS behind three searches counts once (GUIDs), plus one anniversary
+    assert result.public_items == result.new_items == 3
+    assert result.errors == ["Wikipedia: meistgelesen: HTTP 404"]
+    items = db.scalars(select(ResearchItem)).all()
+    assert all(not i.is_mock and i.source_id is None for i in items)
+
+    # ideas then come from these items, not from the description
+    drafted = ideas.draft(db, prod, food, now=now)
+    assert drafted.items == 3 and drafted.ideas and all(i.sources for i in drafted.ideas)
+
+
+def test_development_keeps_mock_feeds_without_network(
+    db: Session, projects: dict[str, ContentProject], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_network(url: str, _s: Settings) -> bytes:
+        raise AssertionError(f"network call to {url}")
+
+    monkeypatch.setattr(research, "fetcher", no_network)
+    settings = get_settings()
+    assert not settings.research_live and not settings.research_public_enabled
+    assert research.collect(db, settings, projects["food"]).public_items == 0
+
+
+def test_sources_endpoint_reports_public_sources(api: TestClient, make_user: MakeUser) -> None:
+    prod = get_settings().model_copy(update={"sample_data": False})
+    api.app.dependency_overrides[get_settings] = lambda: prod  # type: ignore[attr-defined]
+    make_user(role=UserRole.VIEWER, email="v@example.com")
+    headers = login(api, "v@example.com")
+    body = api.get("/api/research/sources", headers=headers).json()
+    assert body["mode"] == "live" and body["public_sources"] is True

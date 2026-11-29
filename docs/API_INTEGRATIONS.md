@@ -234,7 +234,17 @@ Entscheidung des Betreibers (15.11.2026): Claude, harte Obergrenze 20 $ je Monat
 ## Recherche-Feeds (Erweiterung E5)
 
 - **Schnittstelle:** öffentliche RSS 2.0- und Atom-Feeds, die der Admin je Themenbereich einträgt (Seite „Ideenlabor“). Kein Login, keine Kosten, keine inoffiziellen Wege; Inhalte nur zur Recherche, nichts davon wird wiederveröffentlicht.
-- **Modus:** `RESEARCH_SOURCES_MODE=mock` (Standard, kein Netz) oder `live`.
+- **Modus:** `RESEARCH_SOURCES_MODE=mock` (Standard, kein Netz) oder `live`. Seit 29.11.2026 gilt: Im Betrieb (`APP_ENV=production`, keine Beispieldaten) werden die Feeds immer echt gelesen, auch wenn in der `.env` noch `mock` steht. Vorher endete die Recherche dort nach wenigen Sekunden ohne jeden Abruf.
+- **Öffentliche Quellen (immer dabei, `RESEARCH_PUBLIC_SOURCES`, leer = an im Betrieb):** Je Themenbereich und Lauf, kostenlos, ohne Schlüssel:
+
+| Dienst | Endpunkt | Zweck |
+|---|---|---|
+| Google News RSS | `GET https://news.google.com/rss/search?q=<Begriff>+when:7d&hl=de&gl=DE&ceid=DE:de` (englische Bereiche `hl=en-US&gl=US&ceid=US:en`) | Meldungen der letzten 7 Tage zum Namen und zu bis zu 4 Unterthemen, je Suche 10 Einträge. Derselbe RSS-Feed, den Google News auf jeder Suchseite anbietet. |
+| Wikipedia REST | `GET https://{de|en}.wikipedia.org/api/rest_v1/feed/onthisday/selected/{MM}/{DD}` | „An diesem Tag“ (Jahrestage, 8 Einträge): Material für Fakten-Videos |
+| Wikimedia REST | `GET https://wikimedia.org/api/rest_v1/metrics/pageviews/top/{de|en}.wikipedia/all-access/{YYYY/MM/DD}` (gestern) | Meistgelesene Artikel (10, ohne Haupt- und Spezialseiten): was die Leute gerade nachschlagen |
+
+  Offener Punkt: Die Antworten wurden gegen die bekannten Formate getestet (simuliert); der erste echte Abruf auf dem Server zeigt in der Agenten-Historie Fehler je Quelle, falls sich ein Format geändert hat.
+- **Rückfall ohne frische Einträge:** Das Ideenlabor schreibt dann zeitlose Ideen aus Name, Beschreibung, Unterthemen und Zielgruppe (Trend-Wert 40, keine Quelle). Die KI nutzt dabei wie beim Kanal-Assistenten das kostenlose Cloudflare-Modell, solange der Anbieter auf „Test“ steht (`prefer_free`).
 - **Schutz:** nur `http`/`https`, keine Zugangsdaten in der Adresse, keine internen oder privaten Ziele (auch nicht nach Weiterleitung, höchstens 3), höchstens `RESEARCH_MAX_FEED_BYTES` (2 MB), Zeitlimit `HTTP_TIMEOUT_S`, XML ohne Entitäten (`defusedxml`), HTML in Texten wird entfernt.
 - **Rest-Risiko:** Zwischen Adressprüfung und Verbindung könnte ein Name umgebogen werden (DNS-Rebinding). Auf dem Server zusätzlich ausgehende Verbindungen in interne Netze per Firewall sperren (E10).
 

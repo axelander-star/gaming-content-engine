@@ -184,14 +184,18 @@ def test_base_seed_creates_no_channels(db: Session) -> None:
 
 
 def test_production_mock_sources_invent_no_sample_data(db: Session) -> None:
-    """Mock mode in production stays empty instead of showing invented data."""
+    """Mock mode in production stays empty instead of showing invented data.
+
+    Production reads real feeds instead (here without public sources, so no network).
+    """
     from core.config import Settings
     from services import research
     from services.projects import ensure_default_project
     from services.sources import get_sources
 
-    prod = Settings(app_env="test", sample_data=False)
+    prod = Settings(app_env="test", sample_data=False, research_public_sources=False)
     dev = Settings(app_env="test")
+    assert prod.research_live and not dev.research_live
     assert dev.sample_data_enabled
     assert not prod.sample_data_enabled
     assert get_sources(prod) == []

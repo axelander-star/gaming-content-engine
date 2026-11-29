@@ -11,9 +11,11 @@ entities). Feed text is foreign content: it is stored and shown as data.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import html
 import ipaddress
+import json
 import re
 import socket
 from collections.abc import Callable
@@ -21,7 +23,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, quote_plus, urljoin, urlsplit
 from xml.etree.ElementTree import Element
 
 import httpx
@@ -292,14 +294,164 @@ class ProjectResult:
     sources: int
     new_items: int
     errors: list[str]
+    #: new items from the built-in public sources (Google News, Wikipedia)
+    public_items: int = 0
+
+
+# --- built-in public sources ---------------------------------------------------------
+
+GOOGLE_NEWS = "https://news.google.com/rss/search?q={q}&hl={hl}&gl={gl}&ceid={gl}:{lang}"
+WIKI_ON_THIS_DAY = "https://{lang}.wikipedia.org/api/rest_v1/feed/onthisday/selected/{mm}/{dd}"
+WIKI_MOST_READ = (
+    "https://wikimedia.org/api/rest_v1/metrics/pageviews/top/{lang}.wikipedia/all-access/{day}"
+)
+#: search terms per area (area name plus the first sub-topics)
+PUBLIC_QUERIES = 5
+PUBLIC_NEWS_ITEMS = 10
+WIKI_EVENTS = 8
+WIKI_MOST_READ_ITEMS = 10
+_REGIONS = {"de": ("de", "DE"), "en": ("en-US", "US")}
+
+
+def area_language(project: ContentProject) -> str:
+    langs = [str(x) for x in project.languages or []]
+    return next((x for x in langs if x in _REGIONS), "de")
+
+
+def news_queries(project: ContentProject) -> list[str]:
+    """Search terms for Google News: the area name, then its sub-topics (no duplicates)."""
+    terms: list[str] = []
+    for raw in [project.name, *[str(s) for s in project.subtopics or []]]:
+        term = " ".join(str(raw).split())
+        if term and term.lower() not in {t.lower() for t in terms}:
+            terms.append(term)
+    return terms[:PUBLIC_QUERIES]
+
+
+def news_url(term: str, lang: str) -> str:
+    hl, gl = _REGIONS.get(lang, _REGIONS["de"])
+    return GOOGLE_NEWS.format(q=quote_plus(f"{term} when:7d"), hl=hl, gl=gl, lang=lang)
+
+
+def parse_on_this_day(data: bytes, lang: str, now: datetime) -> list[FeedEntry]:
+    """Wikipedia's selected anniversaries of today (``feed/onthisday/selected``)."""
+    try:
+        payload = json.loads(data)
+    except ValueError:
+        raise FeedError("Keine gültige Wikipedia-Antwort") from None
+    events = payload.get("selected") if isinstance(payload, dict) else None
+    if not isinstance(events, list):
+        raise FeedError("Keine gültige Wikipedia-Antwort")
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    entries: list[FeedEntry] = []
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        text = clean_text(str(event.get("text") or ""), MAX_TITLE)
+        year = event.get("year")
+        if not text or not isinstance(year, int):
+            continue
+        pages = [p for p in event.get("pages") or [] if isinstance(p, dict)]
+        page: dict[str, Any] = pages[0] if pages else {}
+        urls = page.get("content_urls")
+        desktop = urls.get("desktop") if isinstance(urls, dict) else None
+        link = desktop.get("page") if isinstance(desktop, dict) else None
+        ago = now.year - year
+        head = (
+            f"Heute vor {ago} Jahren ({year}): {text}"
+            if lang == "de"
+            else f"On this day {ago} years ago ({year}): {text}"
+        )
+        entries.append(
+            FeedEntry(
+                guid=f"wiki-otd:{lang}:{now:%m-%d}:{year}:{text[:200]}",
+                title=head[:MAX_TITLE],
+                url=_safe_url(link if isinstance(link, str) else None),
+                summary=clean_text(str(page.get("extract") or ""), MAX_SUMMARY),
+                published_at=day,
+            )
+        )
+    return entries[:WIKI_EVENTS]
+
+
+def parse_most_read(data: bytes, lang: str, day: datetime) -> list[FeedEntry]:
+    """Wikipedia's most read articles of one day (pageviews ``top``), without meta pages."""
+    try:
+        payload = json.loads(data)
+        articles = payload["items"][0]["articles"]
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise FeedError("Keine gültige Wikipedia-Antwort") from None
+    entries: list[FeedEntry] = []
+    for row in articles if isinstance(articles, list) else []:
+        if not isinstance(row, dict):
+            continue
+        article = str(row.get("article") or "")
+        if not article or ":" in article or article in ("Main_Page", "-"):
+            continue  # main page, special and project pages
+        name = article.replace("_", " ")
+        views = int(row.get("views") or 0)
+        title = (
+            f"Gerade viel gelesen auf Wikipedia: {name} ({views:,} Aufrufe)".replace(",", ".")
+            if lang == "de"
+            else f"Trending on Wikipedia: {name} ({views:,} views)"
+        )
+        entries.append(
+            FeedEntry(
+                guid=f"wiki-top:{lang}:{day:%Y-%m-%d}:{article}",
+                title=title[:MAX_TITLE],
+                url=f"https://{lang}.wikipedia.org/wiki/{quote(article)}",
+                summary=None,
+                published_at=day.replace(hour=12, minute=0, second=0, microsecond=0),
+            )
+        )
+        if len(entries) >= WIKI_MOST_READ_ITEMS:
+            break
+    return entries
+
+
+def collect_public(
+    session: Session, settings: Settings, project: ContentProject, now: datetime
+) -> tuple[int, list[str]]:
+    """Read the free public sources for one area; returns (new items, errors)."""
+    lang = area_language(project)
+    added, errors = 0, []
+    jobs: list[tuple[str, str, Callable[[bytes], list[FeedEntry]]]] = []
+    for term in news_queries(project):
+        url = news_url(term, lang)
+        jobs.append((f"Google News „{term}“", url, functools.partial(parse_feed, base_url=url)))
+    jobs.append(
+        (
+            "Wikipedia: An diesem Tag",
+            WIKI_ON_THIS_DAY.format(lang=lang, mm=f"{now:%m}", dd=f"{now:%d}"),
+            lambda d: parse_on_this_day(d, lang, now),
+        )
+    )
+    yesterday = now - timedelta(days=1)
+    jobs.append(
+        (
+            "Wikipedia: meistgelesen",
+            WIKI_MOST_READ.format(lang=lang, day=f"{yesterday:%Y/%m/%d}"),
+            lambda d: parse_most_read(d, lang, yesterday),
+        )
+    )
+    for name, url, parse in jobs:
+        try:
+            entries = parse(fetcher(url, settings))
+        except FeedError as exc:
+            errors.append(f"{name}: {exc}")
+            continue
+        added += store_entries(
+            session, project, None, entries, is_mock=False, limit=PUBLIC_NEWS_ITEMS
+        )
+    return added, errors
 
 
 def collect(
     session: Session, settings: Settings, project: ContentProject, now: datetime | None = None
 ) -> ProjectResult:
-    """Fetch all enabled feeds of one topic area and store new items."""
+    """Fetch all enabled feeds of one topic area (plus the public sources) and store new items."""
     now = now or datetime.now(UTC)
-    mock = settings.research_sources_mode == "mock"
+    live = settings.research_live
     sources = list(
         session.scalars(
             select(ResearchSource)
@@ -312,9 +464,7 @@ def collect(
     )
     limit = settings.research_items_per_source
     result = ProjectResult(project.name, len(sources), 0, [])
-    if mock and not settings.sample_data_enabled:
-        return result  # production without live feeds: no invented articles
-    if mock and not sources:
+    if not live and not sources:
         entries = parse_feed(mock_feed(project, "Beispiel-Feed", now))
         added = store_entries(session, project, None, entries, is_mock=True, limit=limit)
         result.new_items += added
@@ -322,7 +472,7 @@ def collect(
     for source in sources:
         source.last_fetched_at = now
         try:
-            data = mock_feed(project, source.name, now) if mock else fetcher(source.url, settings)
+            data = fetcher(source.url, settings) if live else mock_feed(project, source.name, now)
             entries = parse_feed(data, source.url)
         except FeedError as exc:
             source.last_status = "error"
@@ -330,11 +480,16 @@ def collect(
             source.last_item_count = 0
             result.errors.append(f"{source.name}: {exc}")
             continue
-        added = store_entries(session, project, source, entries, is_mock=mock, limit=limit)
-        source.last_status = "mock" if mock else "ok"
+        added = store_entries(session, project, source, entries, is_mock=not live, limit=limit)
+        source.last_status = "ok" if live else "mock"
         source.last_error = None
         source.last_item_count = len(entries)
         result.new_items += added
+    if live and settings.research_public_enabled:
+        added, errors = collect_public(session, settings, project, now)
+        result.public_items = added
+        result.new_items += added
+        result.errors.extend(errors)
     session.flush()
     return result
 

@@ -270,6 +270,10 @@ class Settings(BaseSettings):
     research_sources_mode: Literal["mock", "live"] = "mock"
     research_max_feed_bytes: int = Field(default=2 * 1024**2, gt=0)
     research_items_per_source: int = Field(default=30, ge=1, le=200)
+    #: Free public sources every topic area reads in addition to its own feeds:
+    #: Google News search feeds per sub-topic and Wikipedia ("on this day", most
+    #: read). Unset means: on wherever no sample data is shown (production).
+    research_public_sources: bool | None = None
     #: Ideas the idea lab drafts per topic area and run.
     ideas_per_run: int = Field(default=12, ge=1, le=30)
 
@@ -443,6 +447,17 @@ class Settings(BaseSettings):
         if self.sample_data is not None:
             return self.sample_data
         return self.app_env != "production"
+
+    @property
+    def research_live(self) -> bool:
+        """Read real feeds. Production always does: mock feeds would stay empty there."""
+        return self.research_sources_mode == "live" or not self.sample_data_enabled
+
+    @property
+    def research_public_enabled(self) -> bool:
+        if self.research_public_sources is not None:
+            return self.research_public_sources
+        return not self.sample_data_enabled
 
     @model_validator(mode="after")
     def _check_consistency(self) -> Settings:

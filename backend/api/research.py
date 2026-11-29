@@ -45,6 +45,8 @@ class SourceOut(BaseModel):
 
 class SourcesOut(BaseModel):
     mode: Literal["mock", "live"]
+    #: Google News and Wikipedia are read for every area in addition to its feeds
+    public_sources: bool = False
     sources: list[SourceOut]
 
 
@@ -125,7 +127,8 @@ def list_sources(
         query = query.where(ResearchSource.content_project_id == project_id)
     counts = _item_counts(db)
     return SourcesOut(
-        mode=settings.research_sources_mode,
+        mode="live" if settings.research_live else "mock",
+        public_sources=settings.research_live and settings.research_public_enabled,
         sources=[_source_out(s, name, counts.get(s.id, 0)) for s, name in db.execute(query)],
     )
 
