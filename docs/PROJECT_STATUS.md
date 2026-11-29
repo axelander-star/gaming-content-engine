@@ -1,6 +1,6 @@
 # Projektstatus
 
-**Stand:** 29.11.2026 · **Aktuelle Phase:** Inbetriebnahme mit Alexander; Ideenlabor liefert sofort Ideen (Google News, Wikipedia, KI-Rückfall) · **Nächster Schritt:** eigenen Themenbereich anlegen, ersten YouTube-Kanal über den Kanal-Assistenten anlegen und verbinden; für echte Trend-Alarme `YOUTUBE_API_KEY` und `TREND_SOURCES_MODE=live` setzen
+**Stand:** 29.11.2026 · **Aktuelle Phase:** Inbetriebnahme mit Alexander; Ideenlabor liefert Ideen nach Reichweite (Google Trends, YouTube-Charts, Twitch) · **Nächster Schritt:** eigenen Themenbereich anlegen, ersten YouTube-Kanal über den Kanal-Assistenten anlegen und verbinden; für echte Trend-Alarme `YOUTUBE_API_KEY` und `TREND_SOURCES_MODE=live` setzen
 
 **Repository:** [axelander-star/gaming-content-engine](https://github.com/axelander-star/gaming-content-engine) (privat). Phasen werden ohne Zwischenfreigabe nacheinander umgesetzt; Phasen-PRs werden nach grüner CI gemergt (Anweisungen des Betreibers vom 14.11.2026).
 
@@ -24,13 +24,12 @@
 | 14 | Analytics, Learning Agent, Budgetkontrolle | ✅ abgeschlossen |
 | 15 | Monitoring, Sicherheit, Backups, Skalierung | ✅ abgeschlossen |
 
-## Ideenlabor liefert sofort Ideen (29.11.2026)
+## Ideenlabor liefert sofort Ideen, nach Reichweite sortiert (29.11.2026)
 
-- **Fehler:** „Recherche starten“ war im Betrieb nach etwa 3 Sekunden fertig mit „Die Quellen hatten nichts Neues“. Ursache: Auf dem Server steht `RESEARCH_SOURCES_MODE=mock` (aus `.env.example`), und seit PR #54 erfinden Mock-Quellen im Betrieb nichts mehr. Die Recherche las also gar keine Quelle, auch keine eingetragenen Feeds, und das Ideenlabor hatte nichts, woraus es Ideen machen konnte.
-- **Lösung:** Im Betrieb werden Feeds immer echt gelesen. Zusätzlich liest jeder Themenbereich ohne Eintrag Google News (Name und bis zu 4 Unterthemen, letzte 7 Tage) sowie Wikipedia „An diesem Tag“ und die meistgelesenen Artikel von gestern (`RESEARCH_PUBLIC_SOURCES`, leer = an im Betrieb; kostenlos, kein Schlüssel). Findet die Recherche nichts Frisches oder ergibt sich daraus keine Idee, schreibt die KI zeitlose Ideen aus der Themenbeschreibung (Trend 40, ohne Quelle). Das Ideenlabor nutzt das kostenlose Cloudflare-Modell, solange der KI-Anbieter auf „Test“ steht.
-- **Dashboard:** Quellen-Bereich zeigt „Live“ und welche öffentlichen Quellen immer dabei sind; die Meldung bei null Ideen verweist auf den Grund in den Schritten.
-- **Tests:** 6 neue bzw. geänderte Backend-Tests in `tests/integration/test_research.py` (Wikipedia-Antworten, Google-News-Suchbegriffe, Betrieb liest öffentliche Quellen trotz `mock`, Entwicklung ohne Netz, Endpunkt meldet öffentliche Quellen, Ideen aus der Themenbeschreibung ohne Einträge) und `test_settings_and_channels.py`.
-- **Offen:** Erster echter Abruf auf dem Server; falls eine Quelle ihr Format geändert hat, steht der Fehler je Quelle in der Agenten-Historie. Ohne Cloudflare-KI-Zugang und mit KI-Anbieter „Test“ entstehen weiter nur Testideen.
+- **Fehler 1 (PR #87):** „Recherche starten“ war im Betrieb nach etwa 3 Sekunden leer. Ursache: `RESEARCH_SOURCES_MODE=mock` in der Server-`.env`, und im Betrieb erfinden Mock-Quellen nichts, also gab es gar keinen Abruf. Lösung: Im Betrieb werden Feeds immer echt gelesen; ohne frische Einträge schreibt die KI Ideen aus der Themenbeschreibung (Trend 40). Ideen nutzen das kostenlose Cloudflare-Modell, solange der KI-Anbieter auf „Test“ steht.
+- **Rückmeldung von Alexander:** Wikipedia-Quellen („Heute vor X Jahren“, meistgelesen) sind zu banal; er will, was gerade in der Zielgruppe Aufrufe holt. **Lösung (PR #88):** Wikipedia entfernt. Neu je Themenbereich, im Land seiner Sprache: Google-Suchtrends des Tages, YouTube-Charts der passenden Kategorie, Twitch-Live-Zuschauer je Kategorie (Gaming/Unterhaltung/Comedy), dazu Google News zu den Unterthemen. Jede Trendquelle setzt einen Reichweite-Wert (neue Spalte `research_items.heat`, Migration `fabfa91789f8`); die KI bekommt ihn mit und soll Einträge mit hoher Reichweite und passender Zielgruppe zuerst nehmen. Gewichtung neu: Trend 50 %, Passung 30 %, Aufwand 10 %, Rechte 10 %.
+- **Tests:** `tests/integration/test_research.py` (Google-Trends-Feed, Reichweite-Formeln, Betrieb mit YouTube und Twitch über simuliertes HTTP inklusive Reihenfolge und bester Idee, Betrieb ohne Schlüssel nur mit freien Feeds, Entwicklung ohne Netz, Endpunkt, Ideen aus der Themenbeschreibung).
+- **Offen:** YouTube-Charts und Twitch laufen nur, wenn `YOUTUBE_API_KEY`, `TWITCH_CLIENT_ID` und `TWITCH_CLIENT_SECRET` in der Server-`.env` stehen. Der erste echte Abruf ist ungeprüft (Hosts aus der Entwicklungsumgebung nicht erreichbar).
 
 ## Instagram-Highlights automatisch vorbereiten (29.11.2026)
 

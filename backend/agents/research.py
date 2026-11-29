@@ -11,6 +11,7 @@ from typing import Any
 
 from agents.base import Agent, AgentContext, AgentResult, AgentSkipError
 from services import ai, ideas, research
+from services.queue import get_redis
 
 
 def _project_id(payload: dict[str, Any]) -> int | None:
@@ -22,8 +23,9 @@ class ResearchAgent(Agent):
     def run(self, ctx: AgentContext, payload: dict[str, Any]) -> AgentResult:
         projects = research.active_projects(ctx.session, _project_id(payload))
         results: list[dict[str, Any]] = []
+        redis = get_redis() if ctx.settings.research_live else None
         for project in projects:
-            result = research.collect(ctx.session, ctx.settings, project)
+            result = research.collect(ctx.session, ctx.settings, project, redis=redis)
             results.append(
                 {
                     "project": result.project,
@@ -41,7 +43,7 @@ class ResearchAgent(Agent):
                 f"{r['project']}: {r['new_items']} neue Einträge aus {r['sources'] or 'Beispiel'}"
                 f"-Quellen"
                 + (
-                    f" (davon {r['public_items']} aus Google News/Wikipedia)"
+                    f" (davon {r['public_items']} aus Trends und Google News)"
                     if r["public_items"]
                     else ""
                 )

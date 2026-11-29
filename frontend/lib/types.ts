@@ -1184,7 +1184,7 @@ export interface ResearchSource {
 
 export interface ResearchSources {
   mode: "mock" | "live";
-  /** Google News (per sub-topic) and Wikipedia are always read in addition. */
+  /** Trend sources (Google Trends, YouTube charts, Twitch) and Google News are read in addition. */
   public_sources: boolean;
   sources: ResearchSource[];
 }

@@ -325,9 +325,12 @@ function SourcesPanel({
       </div>
       {sources.public_sources && (
         <p className="muted small">
-          Immer dabei, ohne dass du etwas einträgst: Google News zum Namen und zu den Unterthemen
-          jedes Themenbereichs sowie Wikipedia („An diesem Tag“ und gerade viel gelesen). Findet
-          die Recherche nichts Frisches, schreibt die KI zeitlose Ideen aus der Themenbeschreibung.
+          Immer dabei, ohne dass du etwas einträgst: was gerade Reichweite hat, im Land der
+          Sprache des Themenbereichs (Deutsch: Deutschland, Englisch: USA). Google-Suchtrends des
+          Tages, YouTube-Charts der passenden Kategorie (mit YouTube-Schlüssel), Twitch-Zuschauer
+          je Kategorie (mit Twitch-App, nur Gaming und Unterhaltung) und Google News zu den
+          Unterthemen. Ideen mit hoher Reichweite stehen oben. Gibt es nichts Frisches, schreibt
+          die KI Ideen aus der Themenbeschreibung.
         </p>
       )}
       {sources.sources.length === 0 ? (

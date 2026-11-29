@@ -270,9 +270,10 @@ class Settings(BaseSettings):
     research_sources_mode: Literal["mock", "live"] = "mock"
     research_max_feed_bytes: int = Field(default=2 * 1024**2, gt=0)
     research_items_per_source: int = Field(default=30, ge=1, le=200)
-    #: Free public sources every topic area reads in addition to its own feeds:
-    #: Google News search feeds per sub-topic and Wikipedia ("on this day", most
-    #: read). Unset means: on wherever no sample data is shown (production).
+    #: Free trend and news sources every topic area reads in addition to its own
+    #: feeds: Google Trends, YouTube charts (with YOUTUBE_API_KEY), Twitch live
+    #: viewers (with the Twitch app) and Google News per sub-topic
+    #: (services/trend_feed.py). Unset means: on wherever no sample data is shown.
     research_public_sources: bool | None = None
     #: Ideas the idea lab drafts per topic area and run.
     ideas_per_run: int = Field(default=12, ge=1, le=30)

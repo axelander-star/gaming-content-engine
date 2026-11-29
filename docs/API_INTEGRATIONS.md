@@ -235,15 +235,16 @@ Entscheidung des Betreibers (15.11.2026): Claude, harte Obergrenze 20 $ je Monat
 
 - **Schnittstelle:** öffentliche RSS 2.0- und Atom-Feeds, die der Admin je Themenbereich einträgt (Seite „Ideenlabor“). Kein Login, keine Kosten, keine inoffiziellen Wege; Inhalte nur zur Recherche, nichts davon wird wiederveröffentlicht.
 - **Modus:** `RESEARCH_SOURCES_MODE=mock` (Standard, kein Netz) oder `live`. Seit 29.11.2026 gilt: Im Betrieb (`APP_ENV=production`, keine Beispieldaten) werden die Feeds immer echt gelesen, auch wenn in der `.env` noch `mock` steht. Vorher endete die Recherche dort nach wenigen Sekunden ohne jeden Abruf.
-- **Öffentliche Quellen (immer dabei, `RESEARCH_PUBLIC_SOURCES`, leer = an im Betrieb):** Je Themenbereich und Lauf, kostenlos, ohne Schlüssel:
+- **Trend- und Nachrichtenquellen (immer dabei, `RESEARCH_PUBLIC_SOURCES`, leer = an im Betrieb, Code `services/trend_feed.py`):** Je Themenbereich und Lauf, im Land seiner Sprache (Deutsch → DE, Englisch → US). Jede Trendquelle liefert einen Reichweite-Wert 0–100 (`research_items.heat`), der die Ideen sortiert (Trend zählt 50 % der Gesamtbewertung). Wikipedia wurde am 29.11.2026 auf Wunsch von Alexander wieder entfernt (zu banal).
 
-| Dienst | Endpunkt | Zweck |
-|---|---|---|
-| Google News RSS | `GET https://news.google.com/rss/search?q=<Begriff>+when:7d&hl=de&gl=DE&ceid=DE:de` (englische Bereiche `hl=en-US&gl=US&ceid=US:en`) | Meldungen der letzten 7 Tage zum Namen und zu bis zu 4 Unterthemen, je Suche 10 Einträge. Derselbe RSS-Feed, den Google News auf jeder Suchseite anbietet. |
-| Wikipedia REST | `GET https://{de|en}.wikipedia.org/api/rest_v1/feed/onthisday/selected/{MM}/{DD}` | „An diesem Tag“ (Jahrestage, 8 Einträge): Material für Fakten-Videos |
-| Wikimedia REST | `GET https://wikimedia.org/api/rest_v1/metrics/pageviews/top/{de|en}.wikipedia/all-access/{YYYY/MM/DD}` (gestern) | Meistgelesene Artikel (10, ohne Haupt- und Spezialseiten): was die Leute gerade nachschlagen |
+| Dienst | Endpunkt | Zweck | Reichweite-Wert | Kosten |
+|---|---|---|---|---|
+| Google Trends | `GET https://trends.google.com/trending/rss?geo=DE` (öffentlicher RSS-Export der Seite „Im Trend“) | Suchtrends des Tages mit Suchvolumen (`ht:approx_traffic`) und Nachrichten dazu | 30 + 12·log10(Suchen) | kostenlos |
+| YouTube Data API v3 | `GET /youtube/v3/videos?part=snippet,statistics&chart=mostPopular&regionCode=DE&videoCategoryId=<Kategorie>&maxResults=50` und dasselbe ohne Kategorie | Trend-Videos der passenden Kategorie (aus dem Namen des Bereichs, z. B. Unterhaltung = 24) | 30 + 15·log10(Aufrufe pro Stunde seit Upload) | 1 Einheit je Aufruf, 2 je Bereich und Lauf; nur mit `YOUTUBE_API_KEY` |
+| Twitch Helix | `GET /helix/streams?language=de&first=100` (App-Token wie in Phase 5) | Live-Zuschauer je Kategorie in der Sprache; nur für Gaming, Unterhaltung, Comedy | 50 + 45·Zuschauer/stärkste Kategorie | kostenlos; nur mit `TWITCH_CLIENT_ID`/`TWITCH_CLIENT_SECRET` |
+| Google News RSS | `GET https://news.google.com/rss/search?q=<Begriff>+when:7d&hl=de&gl=DE&ceid=DE:de` | Meldungen zu Name und bis zu 4 Unterthemen | keiner (nach Alter: 70/60/50/40) | kostenlos |
 
-  Offener Punkt: Die Antworten wurden gegen die bekannten Formate getestet (simuliert); der erste echte Abruf auf dem Server zeigt in der Agenten-Historie Fehler je Quelle, falls sich ein Format geändert hat.
+  Offener Punkt: Formate gegen die bekannten Antworten getestet (simuliert); aus der Entwicklungsumgebung sind die Hosts nicht erreichbar. Fehler je Quelle stehen in der Agenten-Historie.
 - **Rückfall ohne frische Einträge:** Das Ideenlabor schreibt dann zeitlose Ideen aus Name, Beschreibung, Unterthemen und Zielgruppe (Trend-Wert 40, keine Quelle). Die KI nutzt dabei wie beim Kanal-Assistenten das kostenlose Cloudflare-Modell, solange der Anbieter auf „Test“ steht (`prefer_free`).
 - **Schutz:** nur `http`/`https`, keine Zugangsdaten in der Adresse, keine internen oder privaten Ziele (auch nicht nach Weiterleitung, höchstens 3), höchstens `RESEARCH_MAX_FEED_BYTES` (2 MB), Zeitlimit `HTTP_TIMEOUT_S`, XML ohne Entitäten (`defusedxml`), HTML in Texten wird entfernt.
 - **Rest-Risiko:** Zwischen Adressprüfung und Verbindung könnte ein Name umgebogen werden (DNS-Rebinding). Auf dem Server zusätzlich ausgehende Verbindungen in interne Netze per Firewall sperren (E10).
