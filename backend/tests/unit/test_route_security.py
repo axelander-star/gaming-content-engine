@@ -32,6 +32,8 @@ PUBLIC = {
     ("GET", "/public/n/unsubscribe/{token}"),
     ("POST", "/public/n/unsubscribe/{token}"),
     ("GET", "/public/go/{link_id}"),
+    # Instagram story pictures for Meta to fetch (secret token, only while queued)
+    ("GET", "/public/hl/{highlight_id}/{index}/{token}.jpg"),
     # Instant server update (27.11.2026): GitHub webhook, authenticated by its
     # HMAC-SHA256 signature over the body; without a valid one nothing is written.
     ("POST", "/hooks/github"),

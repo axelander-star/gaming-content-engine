@@ -345,15 +345,18 @@ def publish_instagram(
     cid, uri = str(container.get("id") or ""), str(container.get("uri") or "")
     if not cid or not uri:
         raise PlatformError("Container ohne id oder Upload-Adresse beantwortet")
+    last = "keine Verbindung zu rupload.facebook.com"
     for attempt in range(attempts):
         res = _rupload(uri, token, path, 0)
         if res is not None and res.status_code < 400:
             break
         if res is not None and res.status_code < 500:
             _check(res, "Upload")
+        if res is not None:
+            last = f"HTTP {res.status_code}: {res.text[:200]}"
         sleep(min(60, 2**attempt))
     else:
-        raise TransientError(f"Upload nach {attempts} Versuchen nicht abgeschlossen")
+        raise TransientError(f"Upload nach {attempts} Versuchen nicht abgeschlossen ({last})")
     for i in range(max(1, polls)):
         if i:
             sleep(interval)
@@ -380,6 +383,47 @@ def publish_instagram(
     except PlatformError:
         url = None
     return ReelResult(media_id, str(url) if url else None, "PUBLISHED")
+
+
+def publish_story_image(
+    token: str,
+    ig_user_id: str,
+    image_url: str,
+    polls: int = 5,
+    interval: float = 10.0,
+    sleep: Any = time.sleep,
+) -> ReelResult:
+    """Picture story: Meta fetches the JPEG from ``image_url`` (no upload of our own)."""
+    container = _post(
+        f"{ig_user_id}/media",
+        {"media_type": "STORIES", "image_url": image_url, "access_token": token},
+        "Story-Container",
+    )
+    cid = str(container.get("id") or "")
+    if not cid:
+        raise PlatformError("Story-Container ohne id beantwortet")
+    for i in range(max(1, polls)):
+        if i:
+            sleep(interval)
+        status = str(
+            _get(cid, {"fields": "status_code", "access_token": token}, "Status").get("status_code")
+            or ""
+        )
+        if status in ("ERROR", "EXPIRED"):
+            raise PlatformError(f"Instagram hat die Story nicht verarbeitet ({status})")
+        if status in ("FINISHED", "PUBLISHED"):
+            break
+    else:
+        raise TransientError("Instagram verarbeitet die Story noch; später erneut")
+    media = _post(
+        f"{ig_user_id}/media_publish",
+        {"creation_id": cid, "access_token": token},
+        "Story veröffentlichen",
+    )
+    media_id = str(media.get("id") or "")
+    if not media_id:
+        raise PlatformError("Story-Veröffentlichung ohne Medien-ID beantwortet")
+    return ReelResult(media_id, None, "PUBLISHED")
 
 
 # --- Facebook -----------------------------------------------------------------------

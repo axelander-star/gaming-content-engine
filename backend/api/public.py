@@ -10,15 +10,15 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from sqlalchemy import select
 
 from api.deps import AppSettings, DbSession
 from core.enums import Language
 from models.channels import Channel
 from models.marketing import AffiliateLink, BioPage
-from services import biolinks, newsletter
+from services import biolinks, ig_highlights, newsletter
 
 router = APIRouter(prefix="/public", tags=["public"], include_in_schema=False)
 HEADERS = {
@@ -186,3 +186,14 @@ def go(link_id: int, db: DbSession, c: int | None = None) -> RedirectResponse | 
     link.clicks += 1
     db.commit()
     return RedirectResponse(link.url, status_code=302, headers={"Referrer-Policy": "no-referrer"})
+
+
+@router.get("/hl/{highlight_id}/{index}/{token}.jpg", response_model=None)
+def highlight_story(
+    highlight_id: int, index: int, token: str, db: DbSession, settings: AppSettings
+) -> FileResponse:
+    """Story picture for Meta to fetch while the story is being published (then gone)."""
+    path = ig_highlights.public_story_path(db, settings, highlight_id, index, token)
+    if path is None:
+        raise HTTPException(404, detail="Not found")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
