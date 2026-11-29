@@ -651,6 +651,11 @@ def test_production_reads_trends_even_in_mock_mode(
     assert news and all(not i.is_mock and i.source_id is None for i in items)
 
     drafted = ideas.draft(db, prod, fun, now=NOW)
+    # enough trend entries: plain news items are left out of the material
+    assert drafted.items == len(items) - len(news)
+    assert all(
+        src["url"] != "https://news.example.com/a" for i in drafted.ideas for src in i.sources
+    )
     best = max(drafted.ideas, key=lambda i: i.score)
     assert "Ich habe 24 Stunden" in best.title
     assert best.trend_score == items[0].heat and "Trenddaten" in best.reasoning
