@@ -128,3 +128,37 @@ def test_install_with_empty_crontab_adds_both_lines(tmp_path: Path) -> None:
     # off removes both, keeps the rest
     subprocess.run(["bash", script, "--off"], env=env, check=True, capture_output=True)
     assert tab.read_text().splitlines() == ["0 4 * * * /bin/true # other"]
+
+
+def _deploy_env(tmp_path: Path, extra: str) -> Path:
+    repo = tmp_path / "deploy"
+    (repo / "scripts").mkdir(parents=True)
+    shutil.copy(SCRIPTS / "deploy.sh", repo / "scripts")
+    keys = "POSTGRES_PASSWORD REDIS_PASSWORD SECRET_KEY CREDENTIALS_ENCRYPTION_KEY "
+    keys += "BACKUP_PASSPHRASE ACME_EMAIL"
+    lines = [f"{k}=x" for k in keys.split()] + ["APP_ENV=production", "PUBLISHING_MODE=live"]
+    (repo / ".env").write_text("\n".join([*lines, extra]) + "\n")
+    return repo
+
+
+def _deploy(repo: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(repo / "scripts" / "deploy.sh"), "HEAD"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+def test_live_without_confirmation_stops_the_automatic_update(tmp_path: Path) -> None:
+    res = _deploy(_deploy_env(tmp_path, ""))
+    assert res.returncode != 0
+    assert "LIVE_PUBLISHING_CONFIRMED=yes" in res.stderr
+
+
+def test_confirmed_live_does_not_wait_for_enter(tmp_path: Path) -> None:
+    res = _deploy(_deploy_env(tmp_path, "LIVE_PUBLISHING_CONFIRMED=yes"))
+    assert "Vom Betreiber bestätigt" in res.stdout
+    assert "nicht bestätigt" not in res.stderr

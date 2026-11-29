@@ -40,7 +40,7 @@ Einmal einschalten, danach spielt der Server neue Versionen von `main` selbst ei
 
 - Ein Cron-Eintrag des Benutzers `deploy` ruft alle 5 Minuten `scripts/auto_update.sh` auf. Es holt `origin/main` und ruft bei einem neuen Stand `deploy.sh` auf, also mit Datensicherung und Bereitschaftsprüfung. Nach `main` kommt nur, was die CI bestanden hat.
 - Schlägt ein Update fehl, wird sofort die vorherige Version wieder eingespielt. Der fehlerhafte Stand wird erst wieder versucht, wenn ein neuerer kommt. Migrationen laufen nur vorwärts; scheitert auch das Zurückspringen, steht das im Protokoll.
-- `.env` wird nie verändert. Ist echte Veröffentlichung eingeschaltet, fragt `deploy.sh` nach Enter; das automatische Update bricht dann ab und spielt nichts ein.
+- `.env` wird nie verändert. Ist echte Veröffentlichung eingeschaltet, fragt `deploy.sh` nach Enter. Damit das automatische Update weiterläuft, bestätigt der Betreiber den Live-Betrieb einmal mit `LIVE_PUBLISHING_CONFIRMED=yes` in `.env`; ohne diese Zeile bricht das automatische Update ab und spielt nichts ein.
 - Protokoll: `~/.local/state/content-engine/auto-update.log` (wird auf 2.000 Zeilen gekürzt).
 - **Sofort-Update (seit 27.11.2026):** GitHub meldet jeden Merge per Webhook, der Server startet das Update innerhalb weniger Sekunden. Einrichtung und Ablauf: [INSTANT_UPDATE.md](INSTANT_UPDATE.md).
 

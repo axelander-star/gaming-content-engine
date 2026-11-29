@@ -28,8 +28,15 @@ done
 [[ "$(env_value APP_ENV)" == "production" ]] || echo "Hinweis: APP_ENV ist nicht 'production'."
 if [[ "$(env_value AUTO_PUBLISH_ENABLED)" == "true" || "$(env_value PUBLISHING_MODE)" == "live" ]]; then
   echo "ACHTUNG: Echte Veröffentlichung ist in .env eingeschaltet (AUTO_PUBLISH_ENABLED/PUBLISHING_MODE)."
-  echo "Das darf nur nach ausdrücklicher Freigabe so sein. Weiter mit Enter, Abbruch mit Strg+C."
-  read -r _
+  if [[ "$(env_value LIVE_PUBLISHING_CONFIRMED)" == "yes" ]]; then
+    # the operator confirmed live publishing once in .env; automatic updates go on
+    echo "Vom Betreiber bestätigt (LIVE_PUBLISHING_CONFIRMED=yes)."
+  elif [[ -t 0 ]]; then
+    echo "Das darf nur nach ausdrücklicher Freigabe so sein. Weiter mit Enter, Abbruch mit Strg+C."
+    read -r _
+  else
+    fail "Echte Veröffentlichung ist an, aber nicht bestätigt: LIVE_PUBLISHING_CONFIRMED=yes in .env setzen"
+  fi
 fi
 # Private operation: Cloudflare Tunnel + Access (docs/PRIVATE_ACCESS.md).
 if [[ -n "$(env_value CLOUDFLARE_TUNNEL_TOKEN)" ]]; then
