@@ -1330,6 +1330,34 @@ try {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/hilfe.png`, fullPage: true });
   });
 
+  await step("Instagram-Highlights: Vorschlag, Cover, Name ändern, Veröffentlichen testen", async () => {
+    await page.getByRole("link", { name: "Themenbereiche", exact: true }).click();
+    const newChannel = page.getByRole("form", { name: "Neuer Kanal" });
+    await newChannel.getByLabel("Plattform").selectOption("instagram");
+    await newChannel.getByLabel("Kanalname").fill("Instagram E2E");
+    await newChannel.getByLabel("Themenbereich des neuen Kanals").selectOption({ label: "Gaming" });
+    await newChannel.getByRole("button", { name: "Kanal anlegen" }).click();
+    await page.getByLabel("Themenbereich von Instagram E2E").waitFor();
+    await page.getByRole("link", { name: "Kanal-Assistent", exact: true }).click();
+    const pkg = page.getByRole("article", { name: "Highlights Instagram E2E" });
+    await pkg.getByRole("listitem", { name: "Highlight Start" }).waitFor();
+    await pkg.getByRole("img", { name: "Cover Start" }).waitFor();
+    assert.ok((await pkg.getByRole("listitem").count()) >= 4);
+    // rename one highlight; the pictures are drawn again
+    const second = pkg.getByRole("listitem").nth(1);
+    await second.getByRole("button", { name: "Ändern" }).click();
+    await second.getByLabel("Name").fill("Clips");
+    await second.getByRole("button", { name: "Speichern" }).click();
+    await pkg.getByRole("listitem", { name: "Highlight Clips" }).waitFor();
+    await pkg.getByText("So kommen sie in dein Profil (ca. 3 Minuten)").click();
+    await pkg.getByText(/„\+ Neu“/).waitFor();
+    await pkg.getByRole("button", { name: "Veröffentlichen testen" }).click();
+    await pkg.getByText(/Veröffentlichung wird nur simuliert/).waitFor();
+    // the queue worker simulates the stories (mock mode: nothing is posted)
+    await pkg.getByText("Test (nicht gepostet)").first().waitFor({ timeout: 30000 });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/highlights.png`, fullPage: true });
+  });
+
   await step("Abmelden", async () => {
     await page.getByRole("button", { name: "Abmelden" }).click();
     await page.waitForURL("**/login");

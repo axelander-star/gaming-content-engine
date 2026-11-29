@@ -11,6 +11,7 @@ from models.comments import Comment
 from models.competitors import Competitor, CompetitorVideo
 from models.control import AgentDecision, AgentRun, AgentState, Cost
 from models.fixed_costs import FixedCost
+from models.highlights import InstagramHighlight
 from models.library import LibraryItem, OwnProduction, ProductionSeries
 from models.marketing import AffiliateLink, BioPage, NewsletterSubscriber, OutgoingMail
 from models.planning import CalendarEvent, ContentFocus, EditorialDay, PlanRule
@@ -74,6 +75,7 @@ __all__ = [
     "Game",
     "GameplayFile",
     "Idea",
+    "InstagramHighlight",
     "LearningVersion",
     "LibraryItem",
     "License",

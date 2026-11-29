@@ -2269,3 +2269,42 @@ export interface TrendAlarm {
   is_mock: boolean;
   drafts: TrendAlarmDraft[];
 }
+
+/** Instagram highlights prepared per channel (`/api/instagram-highlights`). */
+export type HighlightStatus = "draft" | "queued" | "posted" | "simulated" | "failed";
+
+export interface HighlightStory {
+  index: number;
+  posted: boolean;
+  posted_at: string | null;
+}
+
+export interface InstagramHighlight {
+  id: number;
+  position: number;
+  title: string;
+  symbol: string;
+  blurb: string;
+  status: HighlightStatus;
+  error: string | null;
+  posted_at: string | null;
+  stories: HighlightStory[];
+  version: string;
+}
+
+export interface HighlightPackage {
+  channel_id: number;
+  channel_name: string;
+  language: Language;
+  connected: boolean;
+  live: boolean;
+  highlights: InstagramHighlight[];
+  guide: string[];
+  title_max: number;
+}
+
+export interface HighlightPatch {
+  title?: string;
+  symbol?: string;
+  blurb?: string;
+}

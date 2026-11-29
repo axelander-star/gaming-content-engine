@@ -177,6 +177,13 @@ Geprüft am 15.11.2026 gegen die offizielle Dokumentation. Wo eine Seite für au
 
 **Einrichtung Instagram-Login (erst bei Freigabe eines echten Tests):** In der Meta-App das Produkt „Instagram“ → „API setup with Instagram login“ hinzufügen, Weiterleitungs-URI `https://<Dashboard-Domain>/api/oauth/instagram/callback`, Instagram-App-ID, App-Geheimcode und Weiterleitungs-URI im Studio unter **System → Instagram-App** eintragen (seit 28.11.2026, verschlüsselt in `system_settings`, Vorrang vor `.env`) oder wie bisher `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_OAUTH_REDIRECT_URI` setzen; zusätzlich R2 (`R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`) mit einem Schlüssel, der nur diesen Bucket schreiben darf.
 
+### Instagram-Stories und Highlights (29.11.2026)
+
+- Geprüft am 29.11.2026: https://developers.facebook.com/docs/instagram-platform/content-publishing/ und https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media
+- Stories: `POST /<IG_ID>/media` mit `media_type=STORIES` und `image_url` (JPEG, max. 8 MB, 9:16 empfohlen) oder Video (`video_url` bzw. `upload_type=resumable` beim Facebook-Login; MP4/H.264, AAC, 3–60 s), danach `POST /<IG_ID>/media_publish`. Keine Bildunterschrift, keine Sticker (Link, Umfrage, Ort). Sichtbar 24 h, danach im Archiv.
+- Highlights: kein Endpunkt zum Anlegen, Befüllen oder für Cover. Deshalb legt der Betreiber sie in der App an (Anleitung im Kanal-Assistenten, `services/ig_highlights.py`).
+- Kontingent: 100 API-Beiträge je 24 h, 400 Container je 24 h. Ob Stories mitzählen, steht nicht in der Doku.
+
 ## Kennzahlen je Plattform (Phase 14)
 
 Geprüft am 14.11.2026 gegen die offizielle Dokumentation („videos.list“, „YouTube Analytics reports.query“ und „Metrics“, TikTok „Query Videos“ und „Scopes“, Instagram „Media Insights“, Facebook „Video Insights“). Umsetzung: `services/metrics.py`, Agent `analytics`.

@@ -24,11 +24,13 @@ from models.publishing import Post
 from services import (
     audit,
     facebook_page,
+    ig_highlights,
     instagram,
     meta,
     platform,
     platform_apps,
     profile_sync,
+    storage,
     tiktok,
     youtube,
 )
@@ -477,6 +479,8 @@ def oauth_callback(
         db.commit()
     if provider == "meta":
         _take_over_page(db, settings, channel, user_id)
+    if channel.platform.code == PlatformCode.INSTAGRAM:
+        _prepare_highlights(db, settings, channel)
     return back(
         "connected" if channel.auth_status == ChannelAuthStatus.AUTHORIZED else "restricted"
     )
@@ -504,6 +508,16 @@ def _take_over_page(db: DbSession, settings: Settings, channel: Channel, user_id
     except (facebook_page.PageError, platform.PlatformError) as exc:
         db.rollback()
         log.warning("facebook page not taken over: %s", exc, extra={"channel": channel.id})
+
+
+def _prepare_highlights(db: DbSession, settings: Settings, channel: Channel) -> None:
+    """Propose and draw the Instagram highlights right after the account is connected."""
+    try:
+        ig_highlights.ensure(db, settings, channel)
+        db.commit()
+    except (ig_highlights.HighlightError, storage.StorageError, OSError) as exc:
+        db.rollback()
+        log.warning("highlights not prepared: %s", exc, extra={"channel": channel.id})
 
 
 @router.post("/{channel_id}/profile-sync", response_model=ChannelOut)

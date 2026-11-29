@@ -54,6 +54,7 @@ API-Dokumentation (nur außerhalb von Production): http://127.0.0.1:8000/api/doc
 | GET | `/api/channels` | Kanäle |
 | POST | `/api/channels/{id}/pause`, `/resume` | Pausieren (Operator) / Fortsetzen (Admin) |
 | PUT | `/api/channels/{id}/limits` | Sicherheitsgrenzen pro Kanal (Admin) |
+| GET/PATCH/POST | `/api/instagram-highlights` … | Instagram-Highlights je Kanal: Vorschlag, Cover/Stories, Stories veröffentlichen (Admin, nur live), ZIP |
 | GET | `/api/overview` | Kennzahlen für die Übersichtsseite |
 | GET | `/api/agents` | Status aller 18 Agenten (letzter Lauf, Aufgabe, Fehler, Kosten) |
 | POST | `/api/agents/{name}/pause`, `/resume` | Agent pausieren (Operator) / fortsetzen (Admin) |
