@@ -1338,7 +1338,18 @@ try {
     await newChannel.getByLabel("Themenbereich des neuen Kanals").selectOption({ label: "Gaming" });
     await newChannel.getByRole("button", { name: "Kanal anlegen" }).click();
     await page.getByLabel("Themenbereich von Instagram E2E").waitFor();
+    // a second account: search and filter appear once there are several
+    await newChannel.getByLabel("Plattform").selectOption("instagram");
+    await newChannel.getByLabel("Kanalname").fill("Insta Zwei E2E");
+    await newChannel.getByLabel("Themenbereich des neuen Kanals").selectOption({ label: "Gaming" });
+    await newChannel.getByRole("button", { name: "Kanal anlegen" }).click();
+    await page.getByLabel("Themenbereich von Insta Zwei E2E").waitFor();
     await page.getByRole("link", { name: "Kanal-Assistent", exact: true }).click();
+    const search = page.getByLabel("Highlights durchsuchen");
+    await search.fill("Zwei");
+    await page.getByRole("article", { name: "Highlights Insta Zwei E2E" }).waitFor();
+    assert.equal(await page.getByRole("article", { name: "Highlights Instagram E2E" }).count(), 0);
+    await search.fill("");
     const pkg = page.getByRole("article", { name: "Highlights Instagram E2E" });
     await pkg.getByRole("listitem", { name: "Highlight Start" }).waitFor();
     await pkg.getByRole("img", { name: "Cover Start" }).waitFor();
@@ -1355,6 +1366,13 @@ try {
     await pkg.getByText(/Veröffentlichung wird nur simuliert/).waitFor();
     // the queue worker simulates the stories (mock mode: nothing is posted)
     await pkg.getByText("Test (nicht gepostet)").first().waitFor({ timeout: 30000 });
+    // one line per account: closing it hides the highlights, the summary stays
+    await pkg.getByRole("button", { name: /^Instagram E2E/ }).click();
+    await pkg.getByRole("listitem", { name: "Highlight Start" }).waitFor({ state: "detached" });
+    await pkg.getByText("Nur getestet").waitFor();
+    await page.getByRole("button", { name: /^Noch zu tun/ }).click();
+    await page.getByRole("article", { name: "Highlights Insta Zwei E2E" }).waitFor();
+    assert.equal(await pkg.count(), 1); // "Nur getestet" still counts as to do
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/highlights.png`, fullPage: true });
   });
 

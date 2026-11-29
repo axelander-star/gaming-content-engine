@@ -2273,6 +2273,62 @@ details summary {
   margin-bottom: 12px;
 }
 /* Instagram highlights */
+.hl-packages {
+  display: grid;
+  gap: 8px;
+}
+.hl-package {
+  padding: 0;
+}
+.hl-package > :not(.hl-row) {
+  margin-left: 16px;
+  margin-right: 16px;
+}
+.hl-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 16px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+.hl-row:hover {
+  background: var(--surface-3);
+}
+.hl-row-name {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.hl-row-covers {
+  display: flex;
+}
+.hl-row-covers img {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  margin-left: -6px;
+  border: 2px solid var(--surface, #fff);
+}
+.hl-row-caret {
+  width: 1em;
+  text-align: center;
+}
+.hl-actions {
+  justify-content: flex-end;
+}
+.hl-filters input {
+  min-width: 260px;
+}
+.chip-active {
+  border-color: var(--accent);
+  background: var(--surface-3);
+}
 .hl-list {
   list-style: none;
   margin: 12px 0;
