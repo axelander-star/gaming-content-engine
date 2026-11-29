@@ -508,9 +508,21 @@ def update_series(series_id: int, body: SeriesPatch, user: Operator, db: DbSessi
     return _out(db, row)
 
 
-@router.delete("/series/{series_id}", status_code=204)
-def delete_series(series_id: int, user: Operator, db: DbSession) -> None:
-    """Delete the series and its part drafts; finished videos stay in the library."""
+class SeriesDeleteOut(BaseModel):
+    deleted_videos: int
+    kept_videos: list[str]
+
+
+@router.delete("/series/{series_id}", response_model=SeriesDeleteOut)
+def delete_series(
+    series_id: int,
+    user: Operator,
+    db: DbSession,
+    settings: AppSettings,
+    with_videos: bool = Query(default=False),
+) -> SeriesDeleteOut:
+    """Delete the series and its part drafts. Finished videos stay in the library unless
+    ``with_videos``; even then approved or published videos stay (they are listed)."""
     row = _series(db, series_id)
     prods = series.parts(db, row.id, lock=True)
     if any(p.status in BUSY for p in prods):
@@ -523,7 +535,17 @@ def delete_series(series_id: int, user: Operator, db: DbSession) -> None:
         entity_id=row.id,
         before={"title": row.title, "parts": len(prods)},
     )
+    video_ids = [p.output_item_id for p in prods if p.output_item_id is not None]
     for prod in prods:
         db.delete(prod)
     db.delete(row)
+    db.flush()
+    out = SeriesDeleteOut(deleted_videos=0, kept_videos=[])
+    if with_videos and video_ids:
+        from api.library import delete_items
+
+        result = delete_items(db, settings, video_ids, user.id)
+        out.deleted_videos = len(result.deleted)
+        out.kept_videos = [f"{s.title}: {s.reason}" for s in result.skipped][:20]
     db.commit()
+    return out

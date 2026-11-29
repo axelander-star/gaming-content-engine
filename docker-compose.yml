@@ -72,7 +72,16 @@ services:
       REDIS_HOST: redis
       MEDIA_ROOT: /data/media  # license evidence (Phase 6), media until R2 (Phase 7)
       PIPER_VOICE_DIR: /data/piper-voices  # python -m app.piper_voices fetch (16.11.2026)
-    command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]
+    # The Piper voices (CC0 / public domain, checksums pinned) are fetched once; a
+    # failed download only means the videos stay silent until the next deploy.
+    command:
+      - sh
+      - -c
+      - >-
+        alembic upgrade head && python -m app.seed &&
+        (python -m app.piper_voices fetch || echo "WARN: Piper voices not fetched")
+    volumes:
+      - piper_voices:/data/piper-voices
     healthcheck:
       disable: true
     depends_on:

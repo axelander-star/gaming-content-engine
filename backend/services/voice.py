@@ -14,6 +14,7 @@ is reported for the quality check.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -119,6 +120,17 @@ class PiperVoice:
         self.settings = settings
         self.voices = {Language.DE: settings.piper_voice_de, Language.EN: settings.piper_voice_en}
 
+    def ready(self) -> bool:
+        """Program installed and the voices of both languages downloaded."""
+        if shutil.which(self.settings.piper_bin) is None:
+            return False
+        try:
+            for voice_id in self.voices.values():
+                self.model_path(voice_id)
+        except VoiceError:
+            return False
+        return True
+
     def model_path(self, voice_id: str) -> Path:
         if voice_id not in PIPER_VOICES:
             raise VoiceError(f"Piper-Stimme {voice_id} ist nicht für kommerzielle Nutzung geprüft")
@@ -168,6 +180,22 @@ PROVIDERS: dict[str, Callable[[Settings], VoiceProvider]] = {MOCK: MockVoice, PI
 def get_provider(name: str, settings: Settings) -> VoiceProvider | None:
     factory = PROVIDERS.get(name)
     return factory(settings) if factory else None
+
+
+def effective_name(name: str, settings: Settings) -> str:
+    """The voice that really speaks for the operator setting ``name``.
+
+    The silent test voice is only for tests. As soon as the free local Piper voice
+    is installed (operator decision 16.11.2026), videos are spoken with it, even
+    while the setting still says ``mock``; nothing else changes on its own.
+    """
+    if name == MOCK and settings.app_env != "test" and PiperVoice(settings).ready():
+        return PIPER
+    return name
+
+
+def effective_provider(name: str, settings: Settings) -> VoiceProvider | None:
+    return get_provider(effective_name(name, settings), settings)
 
 
 def spoken_seconds(text: str, language: Language) -> float:

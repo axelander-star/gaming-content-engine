@@ -175,15 +175,20 @@ function UploadPanel({
 function ItemCard({
   item,
   canEdit,
+  selected,
+  onSelect,
   onChange,
   onError,
 }: {
   item: LibraryItem;
   canEdit: boolean;
+  selected: boolean;
+  onSelect: (on: boolean) => void;
   onChange: () => void;
   onError: (msg: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [count, setCount] = useState(item.split_suggestion?.count ?? 4);
   const [length, setLength] = useState(item.split_suggestion?.length_s ?? 30);
@@ -220,6 +225,17 @@ function ItemCard({
         )}
       </button>
       <div className="lib-body">
+        {canEdit && (
+          <label className="check-label lib-select">
+            <input
+              type="checkbox"
+              checked={selected}
+              aria-label={`${item.title} auswählen`}
+              onChange={(e) => onSelect(e.target.checked)}
+            />
+            Auswählen
+          </label>
+        )}
         <h3>{item.title}</h3>
         <div className="idea-meta">
           <span className="chip">{item.project}</span>
@@ -372,6 +388,34 @@ function ItemCard({
                 Archivieren
               </button>
             )}
+            {confirmDelete ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-small"
+                  aria-label={`${item.title} endgültig löschen`}
+                  onClick={() => act(() => api.deleteLibraryItem(item.id))}
+                >
+                  Endgültig löschen
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-small"
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  Abbrechen
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-ghost btn-small"
+                aria-label={`${item.title} löschen`}
+                onClick={() => setConfirmDelete(true)}
+              >
+                Löschen
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -390,6 +434,35 @@ export function LibraryView() {
   const [archived, setArchived] = useState(false);
   const [items, setItems] = useState<LibraryItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [confirmBulk, setConfirmBulk] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  function pick(id: number, on: boolean) {
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function deletePicked() {
+    setError(null);
+    try {
+      const out = await api.deleteLibraryItems([...picked]);
+      const kept = out.skipped.map((s) => `${s.title}: ${s.reason}`);
+      setNote(
+        `${out.deleted.length} Dateien gelöscht.` +
+          (kept.length ? ` Nicht gelöscht: ${kept.join(" · ")}` : ""),
+      );
+      setPicked(new Set());
+      setConfirmBulk(false);
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
 
   const load = useCallback(() => {
     api
@@ -467,6 +540,47 @@ export function LibraryView() {
         </label>
       </div>
       <ErrorText error={error} />
+      {note && <p className="notice small">{note}</p>}
+      {canEdit && items && items.length > 0 && (
+        <div className="row-actions lib-bulk" aria-label="Mehrere Dateien">
+          <button
+            type="button"
+            className="btn btn-ghost btn-small"
+            onClick={() =>
+              setPicked(picked.size === items.length ? new Set() : new Set(items.map((i) => i.id)))
+            }
+          >
+            {picked.size === items.length ? "Auswahl aufheben" : "Alle auswählen"}
+          </button>
+          {picked.size > 0 &&
+            (confirmBulk ? (
+              <>
+                <span className="small">
+                  {picked.size} Dateien endgültig löschen? Freigegebene oder veröffentlichte
+                  Videos bleiben erhalten.
+                </span>
+                <button type="button" className="btn btn-danger btn-small" onClick={deletePicked}>
+                  Ja, löschen
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-small"
+                  onClick={() => setConfirmBulk(false)}
+                >
+                  Abbrechen
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-danger btn-small"
+                onClick={() => setConfirmBulk(true)}
+              >
+                {picked.size} ausgewählte löschen
+              </button>
+            ))}
+        </div>
+      )}
       <div className="chat-layout">
         <div className="lib-grid">
           {items && items.length === 0 && (
@@ -477,6 +591,8 @@ export function LibraryView() {
               key={item.id}
               item={item}
               canEdit={canEdit}
+              selected={picked.has(item.id)}
+              onSelect={(on) => pick(item.id, on)}
               onChange={load}
               onError={setError}
             />

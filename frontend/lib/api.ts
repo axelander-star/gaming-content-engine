@@ -3,6 +3,8 @@
 // CSRF token from the readable `gce_csrf` cookie as `X-CSRF-Token` header.
 
 import type {
+  AutopilotInfo,
+  LibraryDeleteResult,
   AreaProfile,
   Agent,
   CommentStats,
@@ -406,6 +408,9 @@ export const api = {
     request<LibraryItem>(`/library/${id}`, { method: "PATCH", body: json(changes) }),
   archiveLibraryItem: (id: number) =>
     request<LibraryItem>(`/library/${id}/archive`, { method: "POST" }),
+  deleteLibraryItem: (id: number) => request<void>(`/library/${id}`, { method: "DELETE" }),
+  deleteLibraryItems: (ids: number[]) =>
+    request<LibraryDeleteResult>("/library/delete", { method: "POST", body: json({ ids }) }),
   restoreLibraryItem: (id: number) =>
     request<LibraryItem>(`/library/${id}/restore`, { method: "POST" }),
   splitLibraryItem: (id: number, count: number, lengthS: number) =>
@@ -454,7 +459,11 @@ export const api = {
   seriesPlan: (id: number) => request<SeriesChannelPlan[]>(`/series/${id}/plan`),
   updateSeries: (id: number, changes: { title?: string; paused?: boolean }) =>
     request<Series>(`/series/${id}`, { method: "PATCH", body: json(changes) }),
-  deleteSeries: (id: number) => request<void>(`/series/${id}`, { method: "DELETE" }),
+  deleteSeries: (id: number, withVideos = false) =>
+    request<{ deleted_videos: number; kept_videos: string[] }>(
+      `/series/${id}${withVideos ? "?with_videos=true" : ""}`,
+      { method: "DELETE" },
+    ),
   seriesSuggestions: (projectId: number, language: Language) =>
     request<SeriesSuggestion[]>(
       `/series/suggestions?project_id=${projectId}&language=${language}`,
@@ -464,6 +473,13 @@ export const api = {
       `/series/suggestions?project_id=${projectId}&language=${language}`,
       { method: "POST" },
     ),
+  autopilot: () => request<AutopilotInfo>("/autopilot"),
+  switchAutopilot: (projectId: number, enabled: boolean) =>
+    request<AutopilotInfo>(`/autopilot/${projectId}`, {
+      method: "PATCH",
+      body: json({ enabled }),
+    }),
+  runAutopilot: () => request<{ job: string }>("/autopilot/run", { method: "POST" }),
   productionSubtitlesUrl: (id: number, format: "srt" | "vtt") =>
     `/api/productions/${id}/subtitles?fmt=${format}`,
 

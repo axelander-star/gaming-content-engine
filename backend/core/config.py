@@ -289,6 +289,12 @@ class Settings(BaseSettings):
     production_max_segments: int = Field(default=12, ge=1, le=30)
     production_min_segment_s: float = Field(default=2.5, gt=0)
     production_max_s: float = Field(default=180.0, gt=0)
+    #: Production autopilot (agent 28): how often it checks the stock of videos.
+    production_autopilot_seconds: int = Field(default=30 * 60, ge=300)
+    #: Keep enough finished videos for this many days of the planned posts per channel.
+    autopilot_buffer_days: int = Field(default=3, ge=1, le=14)
+    #: Ideas older than this are not produced any more (trends fade).
+    autopilot_idea_days: int = Field(default=14, ge=1, le=90)
 
     # --- Comments (A3) ---
     #: Answer harmless comments (questions, praise) without asking. Criticism, sensitive

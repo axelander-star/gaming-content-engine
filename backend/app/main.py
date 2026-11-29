@@ -19,6 +19,7 @@ from api.assistant import planning_router
 from api.assistant import router as assistant_router
 from api.auth import renew_session
 from api.auth import router as auth_router
+from api.autopilot import router as autopilot_router
 from api.calendar import router as calendar_router
 from api.campaigns import router as campaigns_router
 from api.channel_setup import router as channel_setup_router
@@ -107,6 +108,7 @@ def create_app() -> FastAPI:
         trend_alarms_router,
         fixed_costs_router,
         highlights_router,
+        autopilot_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
 

@@ -122,6 +122,8 @@ class ProductionSeries(IdMixin, TimestampMixin, Base):
     )
     #: Operator stop: no further parts are scheduled while paused.
     paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    #: Started by the production autopilot (not by the person).
+    autopilot: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_by_user_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("users.id", ondelete="SET NULL")
     )
@@ -171,3 +173,5 @@ class OwnProduction(IdMixin, TimestampMixin, Base):
         ForeignKey("production_series.id", ondelete="CASCADE"), index=True
     )
     series_part: Mapped[int | None] = mapped_column(Integer)
+    #: Started by the production autopilot (not by the person).
+    autopilot: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")

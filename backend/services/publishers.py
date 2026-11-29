@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from core.config import Settings
 from core.enums import PlatformCode
 from models.channels import Channel, ChannelCredential
+from models.library import LibraryItem
 from models.production import Variant, Voiceover
 from services import instagram, meta, platform, quota, r2, storage, tiktok, youtube
 
@@ -70,9 +71,6 @@ class YouTubePublisher:
         if variant.sha256 and storage.sha256_file(path) != variant.sha256:
             raise youtube.YouTubeError("Datei wurde nach der Qualitätsprüfung verändert")
         token = youtube.access_token(session, settings, cred)
-        voice = session.scalar(
-            select(Voiceover.id).where(Voiceover.variant_id == variant.id).limit(1)
-        )
         opts = variant.publish_options or {}
         tags = list(variant.hashtags or [])
         description = variant.description or ""
@@ -83,7 +81,7 @@ class YouTubePublisher:
             description=description,
             language=variant.language.value,
             privacy=str(opts.get("privacy") or settings.youtube_upload_privacy),
-            synthetic_voice=voice is not None,
+            synthetic_voice=_synthetic_voice(session, variant),
             tags=tags,
             category_id=str(opts.get("category_id") or youtube.GAMING_CATEGORY),
             made_for_kids=bool(opts.get("made_for_kids", False)),
@@ -114,6 +112,11 @@ def _verify_file(variant: Variant, path: Path) -> None:
 
 
 def _synthetic_voice(session: Session, variant: Variant) -> bool:
+    """AI label for the platform: synthetic voice or realistic AI pictures."""
+    if variant.library_item_id is not None:
+        item = session.get(LibraryItem, variant.library_item_id)
+        if item is not None and (item.rights or {}).get("ai_generated"):
+            return True
     # A copy for another platform (A6) has the voice of its original.
     origin = (variant.concept or {}).get("crosspost_of")
     vid = origin if isinstance(origin, int) and not isinstance(origin, bool) else variant.id

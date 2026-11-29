@@ -1,6 +1,6 @@
 # Projektstatus
 
-**Stand:** 29.11.2026 · **Aktuelle Phase:** Inbetriebnahme mit Alexander; Ideenlabor liefert Ideen nach Reichweite (Google Trends, YouTube-Charts, Twitch) · **Nächster Schritt:** eigenen Themenbereich anlegen, ersten YouTube-Kanal über den Kanal-Assistenten anlegen und verbinden; für echte Trend-Alarme `YOUTUBE_API_KEY` und `TREND_SOURCES_MODE=live` setzen
+**Stand:** 29.11.2026 · **Aktuelle Phase:** Inbetriebnahme mit Alexander; echte Shorts mit Sprecher und KI-Bildern, Production Autopilot · **Nächster Schritt:** eigenen Themenbereich anlegen, ersten YouTube-Kanal über den Kanal-Assistenten anlegen und verbinden; für echte Trend-Alarme `YOUTUBE_API_KEY` und `TREND_SOURCES_MODE=live` setzen
 
 **Repository:** [axelander-star/gaming-content-engine](https://github.com/axelander-star/gaming-content-engine) (privat). Phasen werden ohne Zwischenfreigabe nacheinander umgesetzt; Phasen-PRs werden nach grüner CI gemergt (Anweisungen des Betreibers vom 14.11.2026).
 
@@ -23,6 +23,16 @@
 | 13 | TikTok, Instagram, Facebook | ✅ abgeschlossen |
 | 14 | Analytics, Learning Agent, Budgetkontrolle | ✅ abgeschlossen |
 | 15 | Monitoring, Sicherheit, Backups, Skalierung | ✅ abgeschlossen |
+
+## Echte Shorts mit Ton, KI-Bildern und Autopilot (29.11.2026)
+
+- **Rückmeldung von Alexander:** Videos der Eigenproduktion hatten keinen Ton, keine Bilder (nur Text auf Farbfläche), Text lief über den Rand; Einzelvideos zeigten nur GTA-5-Entwürfe. Er will realistische Bilder, Sprecher, Untertitel und eine endlose, automatische Produktion von Einzelvideos und Serien aus Trends.
+- **Ursachen:** Stimme stand auf „Test (stumm)“ und die Piper-Stimmen waren nicht geladen; Skripte nutzten den Testmodus statt der kostenlosen Cloudflare-KI; Bilder gab es nur, wenn man sie von Hand aus der Mediathek zuordnete; Untertitel wurden nach Zeichenzahl umbrochen (32 Zeichen fett ≈ 1.300 px bei 1.080 px Bildbreite). Die GTA-5-Entwürfe stammen vom Trend-Alarm (YouTube-Trendvideo passte zu einem Unterthema).
+- **Lösung:** Skripte mit Cloudflare-KI und Foto-Motiv je Abschnitt; realistische KI-Bilder je Abschnitt (FLUX, gespeichert in der Mediathek, Tag `ki-bild`) mit langsamer Bewegung; Untertitel und Überschriften nach Pixelbreite umbrochen und verkleinert; Piper spricht automatisch, sobald installiert; die Piper-Stimmen lädt der `migrate`-Dienst bei jedem Update (geprüfte Prüfsumme). KI-Kennzeichnung für YouTube und TikTok. Neuer Agent 28 „Production Autopilot“ (siehe AGENTS.md) mit Schalter je Themenbereich in der Eigenproduktion. Einzelvideos schlagen Ideen aus dem Ideenlabor vor (beste zuerst).
+- **Löschen:** Serie löschen fragt per Häkchen, ob die Videos aus der Mediathek mitgelöscht werden; Mediathek kann Dateien einzeln und mehrfach löschen. Freigegebene, geplante oder veröffentlichte Videos bleiben (nur Archivieren).
+- **Migration** `68717b5114bf`: `content_projects.production_autopilot` (Standard an), `own_productions.autopilot`, `production_series.autopilot`.
+- **Tests:** `tests/integration/test_scene_images.py`, `tests/integration/test_autopilot.py`, Löschtest in `test_series.py`.
+- **Offen:** Hintergrundmusik (nur mit eindeutig lizenzfreier Quelle); Instagram/Facebook haben keine API-Kennzeichnung „KI-generiert“ (Meta erkennt selbst). Automatisches Veröffentlichen ohne Klick entscheidet Alexander (`AUTO_PUBLISH_ENABLED`).
 
 ## Ideenlabor liefert sofort Ideen, nach Reichweite sortiert (29.11.2026)
 

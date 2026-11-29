@@ -28,7 +28,7 @@ from core.enums import (
     VideoStatus,
 )
 from models import Channel, User
-from models.library import OwnProduction, ProductionSeries
+from models.library import LibraryItem, OwnProduction, ProductionSeries
 from models.production import Variant
 from models.projects import ContentProject
 from models.publishing import PublishingJob, StrategyVersion
@@ -268,7 +268,8 @@ def test_series_from_idea_checks_area_and_viewer_cannot_change(
 
     client.cookies.clear()
     op2 = login(client, "op@example.com")
-    assert client.delete(f"/api/series/{created['id']}", headers=op2).status_code == 204
+    gone = client.delete(f"/api/series/{created['id']}", headers=op2)
+    assert gone.status_code == 200 and gone.json() == {"deleted_videos": 0, "kept_videos": []}
     assert db.scalar(select(OwnProduction).where(OwnProduction.series_id == created["id"])) is None
 
 
@@ -381,3 +382,37 @@ def test_weekend_gets_two_parts_but_the_channel_amount_wins(
     assert _scheduled(db, variants) == [1, 2]  # weekend: two parts, still in order
     assert all(v.status == VideoStatus.SCHEDULED for v in variants[:2])
     assert all(v.status == VideoStatus.READY_TO_PUBLISH for v in variants[2:])
+
+
+def test_delete_series_with_videos_keeps_approved_ones(
+    client: TestClient,
+    op: dict[str, str],
+    db: Session,
+    settings: Settings,
+    science: ContentProject,
+    channel: Channel,
+    vertical: Path,
+) -> None:
+    row, prods = _series_with_parts(db, settings, science, vertical, 3)
+    drafts = [_post(db, settings, p, channel) for p in prods]
+    approval.approve(db, drafts[2], None)  # part 3 is released: it must stay
+    items = [p.output_item_id for p in prods]
+    db.commit()
+    r = client.delete(f"/api/series/{row.id}", params={"with_videos": True}, headers=op)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["deleted_videos"] == 2 and len(body["kept_videos"]) == 1
+    assert "Teil 3" in body["kept_videos"][0] and "Archivieren" in body["kept_videos"][0]
+    db.expire_all()
+    left = [i for i in items if db.get(LibraryItem, i) is not None]
+    assert left == [items[2]]
+    assert db.get(Variant, drafts[0].id) is None and db.get(Variant, drafts[2].id) is not None
+
+    # the library can delete several files at once and explains what stays
+    r = client.post("/api/library/delete", json={"ids": [items[2], 999999]}, headers=op)
+    assert r.status_code == 200 and r.json()["deleted"] == []
+    reasons = {s["id"]: s["reason"] for s in r.json()["skipped"]}
+    assert "Archivieren" in reasons[items[2]] and reasons[999999] == "Nicht gefunden"
+    approval.withdraw(db, db.get(Variant, drafts[2].id), None)  # type: ignore[arg-type]
+    db.commit()
+    assert client.delete(f"/api/library/{items[2]}", headers=op).status_code == 204

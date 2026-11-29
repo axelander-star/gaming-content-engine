@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import Integer, String, Text
+from sqlalchemy import Boolean, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.enums import ContentProjectStatus
@@ -36,6 +36,10 @@ class ContentProject(IdMixin, TimestampMixin, Base):
     subtopics: Mapped[list[Any]] = mapped_column(default=list, server_default="[]")
     #: Lower number wins when content fits several projects.
     priority: Mapped[int] = mapped_column(Integer, default=100, server_default="100")
+    #: Production autopilot: keeps producing single videos and series from the idea
+    #: lab for the channels of this area (nothing is published without approval
+    #: unless automatic publishing is on).
+    production_autopilot: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     status: Mapped[ContentProjectStatus] = mapped_column(
         str_enum(ContentProjectStatus, "content_project_status"),
         default=ContentProjectStatus.ACTIVE,
