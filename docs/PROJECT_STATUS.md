@@ -1,6 +1,6 @@
 # Projektstatus
 
-**Stand:** 28.11.2026 · **Aktuelle Phase:** Inbetriebnahme mit Alexander; Facebook-Seite hinter Instagram als eigener Kanal (Agent 27) · **Nächster Schritt:** eigenen Themenbereich anlegen, ersten YouTube-Kanal über den Kanal-Assistenten anlegen und verbinden; für echte Trend-Alarme `YOUTUBE_API_KEY` und `TREND_SOURCES_MODE=live` setzen
+**Stand:** 29.11.2026 · **Aktuelle Phase:** Inbetriebnahme mit Alexander; Instagram-Highlights automatisch vorbereitet · **Nächster Schritt:** eigenen Themenbereich anlegen, ersten YouTube-Kanal über den Kanal-Assistenten anlegen und verbinden; für echte Trend-Alarme `YOUTUBE_API_KEY` und `TREND_SOURCES_MODE=live` setzen
 
 **Repository:** [axelander-star/gaming-content-engine](https://github.com/axelander-star/gaming-content-engine) (privat). Phasen werden ohne Zwischenfreigabe nacheinander umgesetzt; Phasen-PRs werden nach grüner CI gemergt (Anweisungen des Betreibers vom 14.11.2026).
 
@@ -23,6 +23,14 @@
 | 13 | TikTok, Instagram, Facebook | ✅ abgeschlossen |
 | 14 | Analytics, Learning Agent, Budgetkontrolle | ✅ abgeschlossen |
 | 15 | Monitoring, Sicherheit, Backups, Skalierung | ✅ abgeschlossen |
+
+## Instagram-Highlights automatisch vorbereiten (29.11.2026)
+
+- **API-Grenze (geprüft 29.11.2026 in Metas „Content Publishing“-Leitfaden und der Referenz `IG User Media`):** Stories lassen sich veröffentlichen (`media_type=STORIES`), Highlights anlegen, Stories hinzufügen oder Cover setzen geht über die offizielle Schnittstelle nicht. Inoffizielle Wege (Bots, App-Fernsteuerung) sind ausgeschlossen (Nutzungsbedingungen, Sperrrisiko).
+- **Umsetzung** (`services/ig_highlights.py`, Tabelle `instagram_highlights`, API `/api/instagram-highlights`, Bereich „Instagram-Highlights“ im Kanal-Assistenten): Für jeden echten Instagram-Kanal schlägt die Engine 4–6 Highlights vor („Start“ plus die Unterthemen des Bereichs, sonst „Neu“, „Best of“, „Fragen“), mit Namen ≤ 15 Zeichen und Symbol. Sie zeichnet je Highlight ein Cover (1080 × 1080) und die Stories (1080 × 1920 JPEG) in den Farben des Kanals; auf der ersten Story sitzt das Cover-Motiv genau in der Mitte, damit Instagrams Standard-Titelbild schon passt. „Start“ bekommt eine zweite Story „Folge @handle“. Vorbereitet wird beim Verbinden und beim ersten Aufruf; Name und Symbol sind änderbar, „Neu vorschlagen“ baut alles neu.
+- **Veröffentlichen nur nach Klick** („Stories veröffentlichen“ = Freigabe genau dieser Stories) und nur mit `PUBLISHING_MODE=live` ohne Not-Aus; Auto-Publish ist dafür nicht nötig. Pausierte Kanäle posten nicht. Im Testmodus wird simuliert, nichts verlässt das System. Facebook-Login: Story als 6-s-MP4 (FFmpeg) per Resumable-Upload; Instagram-Login: JPEG über kurzlebige R2-Adresse.
+- **Rest in der App (ca. 3 Minuten):** Anleitung im Studio; Highlights von hinten nach vorne anlegen, weil Instagram das zuletzt angelegte links zeigt. ZIP mit Covern und Stories zum Herunterladen.
+- **Offen:** Ob Stories auf das 100-Beiträge-Kontingent zählen, sagt die Doku nicht (die Engine prüft `content_publishing_limit` vor jedem Upload). Später möglich: neue Reels automatisch als Story ins passende Highlight-Thema vorschlagen.
 
 ## Facebook-Seite hinter Instagram als eigener Kanal (28.11.2026, Agent 27)
 

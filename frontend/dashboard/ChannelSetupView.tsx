@@ -12,6 +12,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { Icon } from "@/components/icons";
 import { Badge, ErrorText, PageHeader, Section } from "@/components/ui";
 import { api } from "@/lib/api";
+import { HighlightsPanel } from "@/dashboard/HighlightsPanel";
 import { PLATFORM_LABELS } from "@/lib/labels";
 import { useDictation } from "@/lib/speech";
 import { hasRole } from "@/lib/roles";
@@ -1050,6 +1051,8 @@ export function ChannelSetupView() {
           </div>
         )}
       </Section>
+
+      <HighlightsPanel canEdit={canEdit} />
 
       <Section
         title={`Kanäle je Themenbereich${missingTotal ? ` (${missingTotal} fehlen)` : ""}`}

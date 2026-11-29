@@ -220,6 +220,7 @@ export const HELP_GUIDES: HelpGuide[] = [
       "Die Aufgabe öffnen und „So geht es“ aufklappen. Dort stehen alle Schritte.",
       "„Kanal bei YouTube erstellen“ (oder „Bei TikTok registrieren“) öffnet die Plattform. Werte mit den Kopier-Knöpfen übernehmen, Profilbild und Banner herunterladen und hochladen.",
       "Zurück hier „Kanal ist angelegt“ drücken. Danach geht es direkt zur Anmeldung, damit der Kanal verbunden wird.",
+      "Instagram: Unter „Instagram-Highlights“ stehen fertige Highlights mit Cover und Stories. „Stories veröffentlichen“ drücken und sie dann laut Anleitung in der App zu Highlights zusammenfassen.",
     ],
     yourPart: [
       "Das Konto auf der Plattform selbst anlegen. Telefonnummer, SMS-Code und Captcha bestätigst nur du.",

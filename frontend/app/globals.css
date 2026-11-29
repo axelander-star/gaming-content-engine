@@ -2272,6 +2272,58 @@ details summary {
 .cs-notice {
   margin-bottom: 12px;
 }
+/* Instagram highlights */
+.hl-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.hl-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+.hl-cover img {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  border: 2px solid var(--border, #444);
+  object-fit: cover;
+  display: block;
+}
+.hl-title {
+  font-size: 0.95rem;
+}
+.hl-blurb {
+  margin: 0;
+}
+.hl-stories {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.hl-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+.hl-edit input {
+  width: 100%;
+}
+.hl-guide summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.hl-guide ol {
+  padding-left: 20px;
+}
 @media (max-width: 720px) {
   .cs-task-body {
     grid-template-columns: 1fr;

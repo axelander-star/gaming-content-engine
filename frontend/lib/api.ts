@@ -15,6 +15,8 @@ import type {
   ChannelSetupStatus,
   ChannelSetupAiPart,
   ChannelSetupTask,
+  HighlightPackage,
+  HighlightPatch,
   MailRoutingStatus,
   MailRoutingCheck,
   AliasTestMail,
@@ -533,6 +535,26 @@ export const api = {
     request<{ url: string }>(`/channels/${id}/connect`, { method: "POST" }),
   disconnectChannel: (id: number) =>
     request<Channel>(`/channels/${id}/disconnect`, { method: "POST" }),
+  instagramHighlights: () => request<HighlightPackage[]>("/instagram-highlights"),
+  regenerateHighlights: (channelId: number) =>
+    request<HighlightPackage>(`/instagram-highlights/${channelId}/regenerate`, {
+      method: "POST",
+    }),
+  editHighlight: (id: number, patch: HighlightPatch) =>
+    request<HighlightPackage>(`/instagram-highlights/items/${id}`, {
+      method: "PATCH",
+      body: json(patch),
+    }),
+  publishHighlights: (channelId: number) =>
+    request<{ queued: number; live: boolean; package: HighlightPackage }>(
+      `/instagram-highlights/${channelId}/publish`,
+      { method: "POST" },
+    ),
+  highlightCoverUrl: (id: number, version: string) =>
+    `/api/instagram-highlights/items/${id}/cover.png?v=${encodeURIComponent(version)}`,
+  highlightStoryUrl: (id: number, index: number, version: string) =>
+    `/api/instagram-highlights/items/${id}/stories/${index}.jpg?v=${encodeURIComponent(version)}`,
+  highlightZipUrl: (channelId: number) => `/api/instagram-highlights/${channelId}/download.zip`,
   syncChannelProfile: (id: number) =>
     request<Channel>(`/channels/${id}/profile-sync`, { method: "POST" }),
   setChannelLimits: (

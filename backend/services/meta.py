@@ -317,7 +317,12 @@ def publish_instagram(
     polls: int = 10,
     interval: float = 30.0,
     sleep: Any = time.sleep,
+    media_type: str = "REELS",
 ) -> ReelResult:
+    """Reel (or, with ``media_type="STORIES"``, a video story) via resumable upload.
+
+    Stories take no caption; they stay visible for 24 hours and then land in the
+    account's story archive, from where the operator can add them to highlights."""
     limit = _get(
         f"{ig_user_id}/content_publishing_limit",
         {"fields": "quota_usage,config", "access_token": token},
@@ -330,9 +335,9 @@ def publish_instagram(
     container = _post(
         f"{ig_user_id}/media",
         {
-            "media_type": "REELS",
+            "media_type": media_type,
             "upload_type": "resumable",
-            "caption": caption[:2200],
+            **({"caption": caption[:2200]} if media_type == "REELS" else {}),
             "access_token": token,
         },
         "Container",

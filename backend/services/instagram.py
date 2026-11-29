@@ -18,6 +18,9 @@ parts that could not be re-checked automatically: docs/API_INTEGRATIONS.md):
   ``GET /<container>?fields=status_code`` until ``FINISHED``,
   ``POST /<IG_ID>/media_publish`` with ``creation_id``.
   At most 100 API posts per 24 hours; checked via ``content_publishing_limit``.
+* Stories: the same container call with ``media_type=STORIES`` and ``image_url``
+  (JPEG, 9:16 recommended). Stickers are not supported; highlights cannot be
+  created through the API at all (see services/ig_highlights.py).
 
 Tests use :data:`services.platform.TRANSPORT` and never reach Instagram.
 """
@@ -252,3 +255,44 @@ def publish_reel(
     except PlatformError:
         url = None
     return ReelResult(media_id, str(url) if url else None, "PUBLISHED")
+
+
+def publish_story(
+    token: str,
+    ig_id: str,
+    image_url: str,
+    polls: int = 5,
+    interval: float = 20.0,
+    sleep: Any = time.sleep,
+) -> ReelResult:
+    """One picture story: container with ``image_url`` → ``FINISHED`` → publish."""
+    container = _post(
+        f"{ig_id}/media",
+        {"media_type": "STORIES", "image_url": image_url, "access_token": token},
+        "Story-Container",
+    )
+    cid = str(container.get("id") or "")
+    if not cid:
+        raise PlatformError("Story-Container ohne id beantwortet")
+    for i in range(max(1, polls)):
+        if i:
+            sleep(interval)
+        status = str(
+            _get(cid, {"fields": "status_code", "access_token": token}, "Status").get("status_code")
+            or ""
+        )
+        if status in ("ERROR", "EXPIRED"):
+            raise PlatformError(f"Instagram hat die Story nicht verarbeitet ({status})")
+        if status in ("FINISHED", "PUBLISHED"):
+            break
+    else:
+        raise TransientError("Instagram verarbeitet die Story noch; später erneut")
+    media = _post(
+        f"{ig_id}/media_publish",
+        {"creation_id": cid, "access_token": token},
+        "Story veröffentlichen",
+    )
+    media_id = str(media.get("id") or "")
+    if not media_id:
+        raise PlatformError("Story-Veröffentlichung ohne Medien-ID beantwortet")
+    return ReelResult(media_id, None, "PUBLISHED")
