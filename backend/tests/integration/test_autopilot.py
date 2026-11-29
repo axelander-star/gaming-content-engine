@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -164,7 +165,7 @@ def test_long_idea_becomes_a_series_the_ai_sizes(
     assert autopilot.series_running(db, area.id, row.language)
 
     # while the series runs, the next new piece is a single video
-    assert autopilot.next_idea(db, settings, area.id, autopilot.datetime.now(autopilot.UTC),
+    assert autopilot.next_idea(db, settings, area.id, datetime.now(UTC),
                                series_ok=False)[0].title == "Warum Katzen schnurren"  # type: ignore[index]  # fmt: skip
     autopilot.run(db, settings)  # writes the remaining scripts
     db.expire_all()
