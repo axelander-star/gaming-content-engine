@@ -48,7 +48,7 @@ from models.production import Variant
 from models.projects import ContentProject
 from models.publishing import StrategyVersion
 from models.research import Idea
-from services import ai, approval, image_ai, own_production, series, voice
+from services import ai, approval, flow_clips, image_ai, own_production, series, voice
 from services.channel_setup import is_placeholder
 from services.controls import effective_controls, get_operations
 
@@ -80,6 +80,8 @@ class AreaReport:
     prepared: int = 0
     approved: int = 0
     scripts: int = 0
+    #: Videos waiting for the operator's Google Flow clips (AUTOPILOT_CLIP_WAIT_HOURS).
+    clips_wanted: int = 0
     started: str | None = None
     waiting: list[str] = field(default_factory=list)
 
@@ -106,6 +108,9 @@ class RunReport:
             parts.append(f"{queued} Videos zum Rendern")
         if prepared:
             parts.append(f"{prepared} Beiträge vorbereitet")
+        clips = sum(a.clips_wanted for a in self.areas)
+        if clips:
+            parts.append(f"{clips} warten auf KI-Clips")
         return "Autopilot: " + ", ".join(parts)
 
 
@@ -246,6 +251,9 @@ def advance(
             and prod.script_source != "pending"
             and prod.segments
         ):
+            if flow_clips.waits_for_clips(session, settings, prod):
+                report.clips_wanted += 1
+                continue
             prod.status = ProductionStatus.QUEUED
             prod.error_message = None
             session.commit()  # the worker must see it

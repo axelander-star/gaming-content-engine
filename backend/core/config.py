@@ -295,6 +295,9 @@ class Settings(BaseSettings):
     autopilot_buffer_days: int = Field(default=3, ge=1, le=14)
     #: Ideas older than this are not produced any more (trends fade).
     autopilot_idea_days: int = Field(default=14, ge=1, le=90)
+    #: Autopilot videos wait this long for the operator's Google Flow clips, then they
+    #: are rendered with their AI pictures (0 = never wait).
+    autopilot_clip_wait_hours: float = Field(default=6.0, ge=0, le=72)
 
     # --- Comments (A3) ---
     #: Answer harmless comments (questions, praise) without asking. Criticism, sensitive
