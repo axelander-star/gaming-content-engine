@@ -38,7 +38,11 @@ MakeUser = Callable[..., User]
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return get_settings().model_copy(
-        update={"media_root": str(tmp_path / "media"), "render_preset": "ultrafast"}
+        update={
+            "media_root": str(tmp_path / "media"),
+            "render_preset": "ultrafast",
+            "autopilot_clip_wait_hours": 0,  # no Google Flow clips in these tests
+        }
     )
 
 

@@ -85,7 +85,12 @@ def fill(
     """Give every segment of ``prod`` a picture (in place); returns what happened."""
     segments = [dict(s) for s in prod.segments or [] if isinstance(s, dict)]
     out = Filled()
-    todo = [i for i, s in enumerate(segments) if s.get("image_item_id") is None]
+    # a segment with an uploaded AI clip needs no picture
+    todo = [
+        i
+        for i, s in enumerate(segments)
+        if s.get("image_item_id") is None and s.get("clip_item_id") is None
+    ]
     if not todo:
         return out
     if not image_ai.available(settings):

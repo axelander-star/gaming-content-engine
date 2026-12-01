@@ -1868,6 +1868,25 @@ details summary {
 .seg textarea {
   resize: vertical;
 }
+.clip-box {
+  border-top: 1px dashed var(--border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.clip-box p {
+  margin: 0;
+}
+.clip-prompt {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+.seg .clip-box label.btn {
+  display: inline-flex;
+  flex-direction: row;
+  cursor: pointer;
+}
 .prod-result {
   display: grid;
   grid-template-columns: minmax(160px, 220px) 1fr;

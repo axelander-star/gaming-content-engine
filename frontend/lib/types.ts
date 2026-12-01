@@ -1387,6 +1387,8 @@ export interface ProductionSegment {
   image_item_id: number | null;
   /** English photo motif for the image AI (written by the script AI). */
   visual?: string;
+  /** AI video clip from Google Flow (uploaded by the operator); replaces the picture. */
+  clip_item_id?: number | null;
 }
 
 export interface Production {
@@ -1420,6 +1422,8 @@ export interface Production {
   series_part?: number | null;
   /** Started by the production autopilot. */
   autopilot?: boolean;
+  /** One Google Flow prompt per segment. */
+  clip_prompts?: string[];
 }
 
 /** One post of a series part on a channel. */

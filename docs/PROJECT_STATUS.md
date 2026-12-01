@@ -24,6 +24,16 @@
 | 14 | Analytics, Learning Agent, Budgetkontrolle | ✅ abgeschlossen |
 | 15 | Monitoring, Sicherheit, Backups, Skalierung | ✅ abgeschlossen |
 
+## Echte KI-Clips aus Google Flow (01.12.2026)
+
+Alexander will echte KI-Videoclips statt nur bewegter Bilder, kostenlos. Geprüft: Kostenlose KI-Videoseiten haben keine freie API, und sie per Programm fernzusteuern verstößt gegen ihre Bedingungen (Sperrrisiko wie bei Meta). PixVerse erlaubt im Gratis-Plan nur nicht-kommerzielle Nutzung. Google Flow gibt ohne Abo 50 Credits am Tag, ist in Deutschland verfügbar, setzt dort kein sichtbares Wasserzeichen automatisch, und Google beansprucht die Inhalte nicht. Entscheidung: Prompts kopieren, Clips von Hand erzeugen und hochladen.
+
+- `services/flow_clips.py`: ein Flow-Prompt je Abschnitt (aus `visual`, sonst Überschrift und Text), Prüfung der Clips, Wartezeit des Autopiloten.
+- Abschnitte haben optional `clip_item_id` (Mediathek-Video desselben Themenbereichs). Der Clip ersetzt beim Rendern das Bild: Er wird auf 9:16 zugeschnitten, wiederholt, falls er kürzer als der Sprechtext ist, und sein Ton entfällt. Für Abschnitte mit Clip malt die Bild-KI nichts.
+- Upload über die Mediathek mit `ai_clip=true`: Tag `ki-clip`, Rechte `kind=ai_clip`, `source=google_flow`, `ai_generated=true` (KI-Label auf den Plattformen). Das fertige Video trägt `ai_clips`.
+- Autopilot-Videos warten `AUTOPILOT_CLIP_WAIT_HOURS` (Standard 6) auf Clips und werden danach mit den Bildern gerendert. Ein Clip, der noch verarbeitet wird, hält das Video zurück.
+- Studio → Eigenproduktion: je Abschnitt „Prompt kopieren“, Link zu Google Flow, „Clip hochladen“ und „Clip entfernen“.
+
 ## Instagram und Facebook abgeschaltet, Fokus YouTube und TikTok (01.12.2026)
 
 Meta hat das Instagram-Konto gelöscht und Facebook gesperrt (Richtlinienverstoß wegen vollautomatischer KI-Posts). Eine Umgehung (neue Konten, andere Geräte) verstößt gegen die Instagram-Nutzungsbedingungen und wird nicht gebaut. Entscheidung des Betreibers: Meta abschalten, Code behalten.

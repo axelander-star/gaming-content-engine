@@ -35,7 +35,17 @@ from models.library import LibraryItem, OwnProduction
 from models.projects import ContentProject
 from models.research import Idea
 from models.uploads import UploadSession
-from services import ai, audit, library, own_production, scene_images, splitter, storage, uploads
+from services import (
+    ai,
+    audit,
+    flow_clips,
+    library,
+    own_production,
+    scene_images,
+    splitter,
+    storage,
+    uploads,
+)
 from services.controls import effective_controls
 from services.orchestrator import submit
 from services.queue import get_redis
@@ -456,6 +466,8 @@ class LibraryUploadParams(BaseModel):
     )
     #: Must be true: "own recording or own creation" (``library.RIGHTS_STATEMENT``).
     rights_confirmed: bool = False
+    #: A clip the operator generated in Google Flow (tag ``ki-clip``, AI label).
+    ai_clip: bool = False
 
 
 def _validate_library_upload(
@@ -489,9 +501,15 @@ def _accept_library_upload(
             content_type=session.content_type,
             title=" ".join((p.title or "").split()) or None,
             note=(p.note or "").strip() or None,
-            tags=sorted({" ".join(t.split()) for t in p.tags}),
+            tags=sorted(
+                {" ".join(t.split()) for t in p.tags} | ({flow_clips.TAG} if p.ai_clip else set())
+            ),
             user_id=session.user_id,
         )
+        if p.ai_clip:
+            if item.kind != LibraryKind.VIDEO:
+                raise library.LibraryError(422, "Ein KI-Clip muss ein Video sein")
+            item.rights = flow_clips.mark_upload(item.rights or {})
     except HTTPException as exc:
         raise uploads.UploadError(exc.status_code, str(exc.detail)) from exc
     except library.LibraryError as exc:
@@ -533,6 +551,8 @@ class SegmentIn(BaseModel):
     headline: str = Field(default="", max_length=own_production.HEADLINE_MAX)
     text: str = Field(min_length=1, max_length=own_production.TEXT_MAX)
     image_item_id: int | None = None
+    #: AI video clip the operator made in Google Flow; replaces the picture.
+    clip_item_id: int | None = None
     #: English photo motif for the image AI (written by the script AI).
     visual: str = Field(default="", max_length=scene_images.VISUAL_MAX)
 
@@ -578,6 +598,8 @@ class ProductionOut(BaseModel):
     series_id: int | None = None
     series_part: int | None = None
     autopilot: bool = False
+    #: One Google Flow prompt per segment (copy, generate the clip, upload it).
+    clip_prompts: list[str] = []
 
 
 def _prod_out(db: Session, prod: OwnProduction) -> ProductionOut:
@@ -603,6 +625,7 @@ def _prod_out(db: Session, prod: OwnProduction) -> ProductionOut:
         series_id=prod.series_id,
         series_part=prod.series_part,
         autopilot=prod.autopilot,
+        clip_prompts=flow_clips.prompts(prod),
     )
 
 
@@ -818,7 +841,7 @@ def render_production(
         raise HTTPException(status.HTTP_409_CONFLICT, detail="Produktion läuft schon")
     _project(db, prod.content_project_id)
     try:
-        own_production.check_images(db, prod.content_project_id, prod.segments)
+        own_production.check_images(db, prod.content_project_id, prod.segments, render=True)
     except own_production.ProductionError as exc:
         raise _production_error(exc) from exc
     prod.status = ProductionStatus.QUEUED

@@ -10,6 +10,7 @@ import { SeriesView } from "@/dashboard/SeriesView";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/labels";
 import { hasRole } from "@/lib/roles";
+import { resumableUpload } from "@/lib/upload";
 import type {
   AutopilotInfo,
   ContentProject,
@@ -229,6 +230,52 @@ export function Editor({
     await run(() => api.updateProduction(production.id, { title, segments }));
   }
 
+  const [clipBusy, setClipBusy] = useState<number | null>(null);
+  const [copied, setCopied] = useState<number | null>(null);
+
+  async function copyPrompt(i: number) {
+    const prompt = production.clip_prompts?.[i];
+    if (!prompt) return;
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setCopied(i);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      onError("Kopieren ging nicht. Bitte den Text markieren und kopieren.");
+    }
+  }
+
+  /** Upload a Google Flow clip and attach it to segment ``i`` (saved at once). */
+  async function uploadClip(i: number, file: File) {
+    setClipBusy(i);
+    try {
+      const done = await resumableUpload(file, {
+        purpose: "library",
+        params: {
+          project_id: production.project_id,
+          rights_confirmed: true,
+          ai_clip: true,
+          title: `KI-Clip: ${title} – Abschnitt ${i + 1}`.slice(0, 300),
+        },
+      });
+      const id = Number(done.result?.library_item_id);
+      if (!Number.isFinite(id)) throw new Error("Upload ohne Mediathek-Nummer");
+      const next = segments.map((s, j) => (j === i ? { ...s, clip_item_id: id } : s));
+      setSegments(next);
+      onSaved(await api.updateProduction(production.id, { title, segments: next }));
+    } catch (err) {
+      onError((err as Error).message);
+    } finally {
+      setClipBusy(null);
+    }
+  }
+
+  async function removeClip(i: number) {
+    const next = segments.map((s, j) => (j === i ? { ...s, clip_item_id: null } : s));
+    setSegments(next);
+    await run(() => api.updateProduction(production.id, { title, segments: next }));
+  }
+
   async function render() {
     await run(async () => {
       if (dirty) await api.updateProduction(production.id, { title, segments });
@@ -401,6 +448,60 @@ export function Editor({
                 ))}
               </select>
             </label>
+            {production.clip_prompts?.[i] && (
+              <div className="clip-box">
+                <p className="small">
+                  <strong>KI-Clip (optional, kostenlos):</strong> Prompt kopieren, in{" "}
+                  <a href="https://labs.google/flow" target="_blank" rel="noreferrer">
+                    Google Flow
+                  </a>{" "}
+                  ein Video erzeugen, herunterladen und hier hochladen. Der Clip ersetzt das Bild.
+                </p>
+                <p className="muted small clip-prompt">{production.clip_prompts[i]}</p>
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-small"
+                    onClick={() => void copyPrompt(i)}
+                  >
+                    {copied === i ? "Kopiert ✓" : "Prompt kopieren"}
+                  </button>
+                  {s.clip_item_id ? (
+                    <>
+                      <Badge tone="ok">Clip #{s.clip_item_id} drin</Badge>
+                      {editable && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-small"
+                          disabled={busy}
+                          onClick={() => void removeClip(i)}
+                        >
+                          Clip entfernen
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    editable && (
+                      <label className="btn btn-ghost btn-small">
+                        {clipBusy === i ? "Lädt hoch …" : "Clip hochladen"}
+                        <input
+                          type="file"
+                          accept="video/mp4,video/quicktime"
+                          hidden
+                          disabled={clipBusy !== null}
+                          aria-label={`KI-Clip für Abschnitt ${i + 1} hochladen`}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = "";
+                            if (file) void uploadClip(i, file);
+                          }}
+                        />
+                      </label>
+                    )
+                  )}
+                </div>
+              </div>
+            )}
           </li>
         ))}
       </ol>

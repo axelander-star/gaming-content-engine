@@ -39,6 +39,7 @@ from models.library import LibraryItem, OwnProduction
 from models.projects import ContentProject
 from services import (
     ai,
+    flow_clips,
     library,
     media,
     render,
@@ -135,11 +136,16 @@ def clean_segments(raw: Any, max_segments: int) -> list[dict[str, Any]]:
         image = seg.get("image_item_id")
         if image is not None and (not isinstance(image, int) or isinstance(image, bool)):
             raise ProductionError(422, f"Abschnitt {i}: Bild-ID ungültig")
+        clip = seg.get("clip_item_id")
+        if clip is not None and (not isinstance(clip, int) or isinstance(clip, bool)):
+            raise ProductionError(422, f"Abschnitt {i}: Clip-ID ungültig")
         row: dict[str, Any] = {
             "headline": _clean(seg.get("headline"), HEADLINE_MAX),
             "text": text,
             "image_item_id": image,
         }
+        if clip is not None:
+            row["clip_item_id"] = clip
         visual = _clean(seg.get("visual"), scene_images.VISUAL_MAX)
         if visual:
             row["visual"] = visual
@@ -160,8 +166,9 @@ def parse_script(text: str, max_segments: int) -> tuple[str, list[dict[str, Any]
     segments = data.get("segments")
     if isinstance(segments, list):
         segments = [s for s in segments if isinstance(s, dict)][:max_segments]
-        for seg in segments:  # the model never chooses images
+        for seg in segments:  # the model never chooses images or clips
             seg.pop("image_item_id", None)
+            seg.pop("clip_item_id", None)
     return _clean(data.get("title"), TITLE_MAX), clean_segments(segments, max_segments)
 
 
@@ -295,6 +302,8 @@ def translate(
         raise ProductionError(502, "Die Übersetzung hat eine andere Zahl an Abschnitten")
     for seg, old in zip(segments, prod.segments, strict=True):
         seg["image_item_id"] = old.get("image_item_id")
+        if old.get("clip_item_id") is not None:
+            seg["clip_item_id"] = old["clip_item_id"]
         if old.get("visual"):
             seg["visual"] = old["visual"]
     copy = OwnProduction(
@@ -314,14 +323,23 @@ def translate(
     return copy
 
 
-def check_images(session: Session, project_id: int, segments: list[dict[str, Any]]) -> None:
-    """Every image must be a ready library image of the same topic area."""
+def check_images(
+    session: Session, project_id: int, segments: list[dict[str, Any]], *, render: bool = False
+) -> None:
+    """Every image must be a ready library image of the same topic area; every clip a
+    video of the same area (finished processing when ``render``)."""
     for seg in segments:
         if seg.get("image_item_id") is not None:
             try:
                 library.usable_image(session, project_id, int(seg["image_item_id"]))
             except library.LibraryError as exc:
                 raise ProductionError(exc.status, exc.detail) from exc
+        if seg.get("clip_item_id") is not None:
+            problem = flow_clips.clip_problem(
+                session, project_id, int(seg["clip_item_id"]), ready=render
+            )
+            if problem:
+                raise ProductionError(409, problem)
 
 
 # --- render ---------------------------------------------------------------------------
@@ -411,12 +429,23 @@ def _background_inputs(
     segments: list[dict[str, Any]],
     spans: list[float],
     images: list[Path | None],
+    clips: list[Path | None] | None = None,
 ) -> tuple[list[str], list[str]]:
-    """FFmpeg inputs and per-segment filter chains (moving picture or colour)."""
+    """FFmpeg inputs and per-segment filter chains (AI clip, moving picture or colour)."""
     inputs: list[str] = []
     chains: list[str] = []
-    for i, (span, image) in enumerate(zip(spans, images, strict=True)):
-        if image is None:
+    clips = clips or [None] * len(images)
+    for i, (span, image, clip) in enumerate(zip(spans, images, clips, strict=True)):
+        if clip is not None:
+            # the clip loops if it is shorter than the spoken segment; its sound is dropped
+            inputs += ["-stream_loop", "-1", "-t", f"{span:.3f}", "-i", str(clip)]
+            chains.append(
+                f"[{i}:v]fps={FPS},setpts=PTS-STARTPTS,"
+                f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
+                f"crop={WIDTH}:{HEIGHT},drawbox=c=black@0.18:t=fill,"
+                f"trim=duration={span:.3f},setpts=PTS-STARTPTS,setsar=1,format=yuv420p[s{i}]"
+            )
+        elif image is None:
             colour = PALETTE[i % len(PALETTE)]
             inputs += [
                 "-f",
@@ -455,7 +484,7 @@ def render_production(session: Session, settings: Settings, prod: OwnProduction)
 
     Raises :class:`ProductionError` (the caller marks the production failed)."""
     segments = clean_segments(prod.segments, settings.production_max_segments)
-    check_images(session, prod.content_project_id, segments)
+    check_images(session, prod.content_project_id, segments, render=True)
     provider_name = voice.effective_name(get_operations(session).tts_provider, settings)
     provider = voice.get_provider(provider_name, settings)
     if provider is None:
@@ -519,8 +548,17 @@ def render_production(session: Session, settings: Settings, prod: OwnProduction)
             else None
             for seg in segments
         ]
+        clips = [
+            storage.resolve(
+                settings,
+                flow_clips.clip_uri(session, int(seg["clip_item_id"])),
+            )
+            if seg.get("clip_item_id") is not None
+            else None
+            for seg in segments
+        ]
         lengths = [e - s for s, (_, _, e) in zip(starts, spans, strict=True)]
-        inputs, chains = _background_inputs(settings, segments, lengths, images)
+        inputs, chains = _background_inputs(settings, segments, lengths, images, clips)
         n = len(segments)
         ass_arg = str(ass).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
         graph = ";".join(chains) + ";" + "".join(f"[s{i}]" for i in range(n))
@@ -582,7 +620,15 @@ def render_production(session: Session, settings: Settings, prod: OwnProduction)
         srt_uri = storage.store_path(settings, srt, "library/subtitles", ".srt").uri
         vtt_uri = storage.store_path(settings, vtt, "library/subtitles", ".vtt").uri
         took = round(time.monotonic() - began, 2)
-        image_ids = sorted({int(s["image_item_id"]) for s in segments if s["image_item_id"]})
+        clip_ids = sorted({int(s["clip_item_id"]) for s in segments if s.get("clip_item_id")})
+        # a segment with a clip does not show its picture
+        image_ids = sorted(
+            {
+                int(s["image_item_id"])
+                for s in segments
+                if s["image_item_id"] and s.get("clip_item_id") is None
+            }
+        )
         ai_images = [
             i
             for i in image_ids
@@ -603,8 +649,9 @@ def render_production(session: Session, settings: Settings, prod: OwnProduction)
                 "voice_commercial_use_cleared": provider.commercial_use_cleared,
                 "images": image_ids,
                 "ai_images": ai_images,
-                # realistic AI pictures or a synthetic voice: platforms want an AI label
-                "ai_generated": bool(ai_images) or provider.name != voice.MOCK,
+                "ai_clips": clip_ids,
+                # realistic AI pictures/clips or a synthetic voice: platforms want an AI label
+                "ai_generated": bool(ai_images) or bool(clip_ids) or provider.name != voice.MOCK,
                 "third_party_video": False,
             },
             render_seconds=took,

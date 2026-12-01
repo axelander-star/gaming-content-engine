@@ -574,7 +574,9 @@ def delete_problem(session: Session, item: LibraryItem) -> str | None:
         for model in (PublishingJob, Post, CampaignSubmission):
             if session.scalar(select(model.id).where(model.variant_id.in_(ids)).limit(1)):
                 return "Schon veröffentlicht – nur Archivieren möglich"
-    if item.kind == LibraryKind.IMAGE:
+    if item.kind in (LibraryKind.IMAGE, LibraryKind.VIDEO):
+        key = "image_item_id" if item.kind == LibraryKind.IMAGE else "clip_item_id"
+        what = "Bild" if item.kind == LibraryKind.IMAGE else "Clip"
         open_states = (ProductionStatus.DRAFT, ProductionStatus.QUEUED, ProductionStatus.RENDERING)
         for prod in session.scalars(
             select(OwnProduction).where(
@@ -582,9 +584,9 @@ def delete_problem(session: Session, item: LibraryItem) -> str | None:
                 OwnProduction.status.in_(open_states),
             )
         ):
-            if any(isinstance(sg, dict) and sg.get("image_item_id") == item.id
+            if any(isinstance(sg, dict) and sg.get(key) == item.id
                    for sg in prod.segments or []):  # fmt: skip
-                return f"Bild wird noch verwendet in „{prod.title}“"
+                return f"{what} wird noch verwendet in „{prod.title}“"
     return None
 
 
