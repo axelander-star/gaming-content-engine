@@ -24,6 +24,15 @@
 | 14 | Analytics, Learning Agent, Budgetkontrolle | ✅ abgeschlossen |
 | 15 | Monitoring, Sicherheit, Backups, Skalierung | ✅ abgeschlossen |
 
+## Instagram und Facebook abgeschaltet, Fokus YouTube und TikTok (01.12.2026)
+
+Meta hat das Instagram-Konto gelöscht und Facebook gesperrt (Richtlinienverstoß wegen vollautomatischer KI-Posts). Eine Umgehung (neue Konten, andere Geräte) verstößt gegen die Instagram-Nutzungsbedingungen und wird nicht gebaut. Entscheidung des Betreibers: Meta abschalten, Code behalten.
+
+- Migration `c3d9e7a1f5b2` setzt `platforms.is_enabled = false` für Instagram und Facebook. Wieder einschalten: Einstellungen → Plattformen (nur Admin), `PATCH /api/platforms/{code}`.
+- Eine abgeschaltete Plattform bekommt keine Videos (Freigabe, Autopilot, Cross-Posting), keine Veröffentlichungsplanung (Strategy Agent, Publishing-Gate), keine Abfragen (Statistik, Kommentare, Facebook-Seiten-Agent, Highlights) und keinen Kanal-Assistenten. Die Konten-Übersicht zeigt „Plattform abgeschaltet“.
+- Langsamer Start im Live-Modus: Kanäle, deren erster echter Post jünger als `ramp_up_days` (Standard 30) ist, bekommen höchstens `ramp_up_max_posts_per_day` (Standard 1) Posts am Tag, egal was die Strategie will. Beides unter Einstellungen → Betrieb änderbar.
+- Offen: Einspruch bei Meta (macht der Betreiber selbst); bei Erfolg nur halbautomatisch über die Meta Business Suite.
+
 ## Echte Shorts mit Ton, KI-Bildern und Autopilot (29.11.2026)
 
 - **Rückmeldung von Alexander:** Videos der Eigenproduktion hatten keinen Ton, keine Bilder (nur Text auf Farbfläche), Text lief über den Rand; Einzelvideos zeigten nur GTA-5-Entwürfe. Er will realistische Bilder, Sprecher, Untertitel und eine endlose, automatische Produktion von Einzelvideos und Serien aus Trends.

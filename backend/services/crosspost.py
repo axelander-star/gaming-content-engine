@@ -111,7 +111,10 @@ def targets(session: Session, variant: Variant) -> list[Channel]:
     )
     return [
         c for c in channels
-        if c.id not in taken and c.platform.code in approval.RULES and not c.is_paused
+        if c.id not in taken
+        and c.platform.code in approval.RULES
+        and c.platform.is_enabled
+        and not c.is_paused
     ]  # fmt: skip
 
 

@@ -8,6 +8,7 @@ import { TrendSourcesPanel } from "@/dashboard/TrendSourcesPanel";
 import { ChannelsTable } from "@/dashboard/ChannelsTable";
 import { ControlsPanel } from "@/dashboard/ControlsPanel";
 import { OperationsForm } from "@/dashboard/OperationsForm";
+import { PlatformsPanel } from "@/dashboard/PlatformsPanel";
 import { UsersPanel } from "@/dashboard/UsersPanel";
 import { api } from "@/lib/api";
 import { hasRole } from "@/lib/roles";
@@ -42,6 +43,7 @@ export function SettingsView() {
           <OperationsForm initial={settings.operations} editable={isAdmin} />
         </>
       )}
+      <PlatformsPanel editable={isAdmin} />
       <TrendSourcesPanel canTest={isAdmin} />
       <ChannelsTable role={user.role} />
       {isAdmin && <UsersPanel currentUserId={user.id} />}

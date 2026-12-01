@@ -723,4 +723,4 @@ def channels_to_watch(session: Session, settings: Settings) -> list[Channel]:
                 [ChannelAuthStatus.AUTHORIZED, ChannelAuthStatus.CONNECTED_RESTRICTED]
             )
         )
-    return list(session.scalars(q.order_by(Channel.id)))
+    return [c for c in session.scalars(q.order_by(Channel.id)) if c.platform.is_enabled]

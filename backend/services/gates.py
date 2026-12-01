@@ -222,8 +222,8 @@ def _channel_check(session: Session, settings: Settings, variant: Variant) -> st
         return "channel missing"
     if channel.content_project_id != variant.content_project_id:
         return "channel belongs to another content project"
-    if channel.is_paused or channel.platform.is_paused:
-        return "channel or platform paused"
+    if channel.is_paused or not channel.platform.active:
+        return "channel or platform paused or switched off"
     if settings.publishing_mode == "live":
         if not effective_controls(session, settings).publishing_allowed:
             return "live publishing not allowed (auto-publish switches)"

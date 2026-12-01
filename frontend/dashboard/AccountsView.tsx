@@ -31,6 +31,7 @@ const STATUS_TONE: Record<AccountStatus, "ok" | "warn" | "danger" | "info" | "ne
   setup: "warn",
   paused: "neutral",
   pause_suggested: "danger",
+  switched_off: "neutral",
 };
 const STATUS_ORDER: AccountStatus[] = [
   "pause_suggested",
@@ -41,6 +42,7 @@ const STATUS_ORDER: AccountStatus[] = [
   "stable",
   "new",
   "paused",
+  "switched_off",
 ];
 const SOURCE_LABELS: Record<RevenueSource, string> = {
   youtube: "YouTube-Auszahlung",

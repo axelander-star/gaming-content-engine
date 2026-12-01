@@ -188,6 +188,12 @@ def languages_of(project: ContentProject) -> list[Language]:
     return langs or [Language.DE]
 
 
+def enabled_targets(session: Session) -> list[PlatformCode]:
+    """Target platforms that are not switched off (e.g. Meta after a ban)."""
+    off = set(session.scalars(select(Platform.code).where(Platform.is_enabled.is_(False))))
+    return [p for p in TARGET_PLATFORMS if p not in off]
+
+
 def coverage(session: Session, project: ContentProject) -> Coverage:
     channels = session.execute(
         select(Channel, Platform.code)
@@ -202,7 +208,7 @@ def coverage(session: Session, project: ContentProject) -> Coverage:
         )
     ).all()
     result = Coverage(project)
-    for plat in TARGET_PLATFORMS:
+    for plat in enabled_targets(session):
         for lang in languages_of(project):
             mine = [c for c, code in channels if code == plat and c.language == lang]
             connected = [c for c in mine if c.auth_status in _CONNECTED]
@@ -845,6 +851,8 @@ def prepare_for_channel(
     plat = session.get(Platform, channel.platform_id)
     if plat is None or plat.code not in TARGET_PLATFORMS:
         raise SetupError("Für diese Plattform gibt es keinen Kanal-Assistenten.")
+    if not plat.is_enabled:
+        raise SetupError(f"{plat.name} ist im System abgeschaltet.")
     task = session.scalar(
         select(ChannelSetupTask).where(
             ChannelSetupTask.content_project_id == project.id,

@@ -60,6 +60,8 @@ class AnalyticsAgent(Agent):
             channel = s.get(Channel, post.channel_id)
             variant = s.get(Variant, post.variant_id)
             assert channel is not None and variant is not None
+            if not channel.platform.is_enabled and not post.is_mock:
+                continue  # platform switched off: no calls to a blocked account
             try:
                 snap = metrics.fetch(s, settings, channel, post, window, variant.quality_score)
             except platform.AuthExpiredError as exc:

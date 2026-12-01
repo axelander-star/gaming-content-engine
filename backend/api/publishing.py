@@ -129,7 +129,7 @@ def plan(_: Viewer, db: DbSession) -> list[ChannelPlan]:
                 name=c.name,
                 platform=c.platform.code.value,
                 language=c.language.value,
-                is_paused=c.is_paused or c.platform.is_paused,
+                is_paused=c.is_paused or not c.platform.active,
                 auth_status=c.auth_status.value,
                 min_posts_per_day=c.min_posts_per_day,
                 max_posts_per_day=c.max_posts_per_day,

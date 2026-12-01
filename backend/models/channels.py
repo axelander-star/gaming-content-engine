@@ -32,6 +32,11 @@ class Platform(IdMixin, TimestampMixin, Base):
 
     channels: Mapped[list[Channel]] = relationship(back_populates="platform")
 
+    @property
+    def active(self) -> bool:
+        """Switched on and not paused: only then the engine plans, posts or polls it."""
+        return self.is_enabled and not self.is_paused
+
 
 class Channel(IdMixin, TimestampMixin, Base):
     """A publishing target with its own language, strategy and limits.

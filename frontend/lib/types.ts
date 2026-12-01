@@ -30,6 +30,8 @@ export interface OperationsSettings {
   max_parallel_render_jobs: number;
   min_quality_score: number;
   min_publish_interval_minutes: number;
+  ramp_up_days: number;
+  ramp_up_max_posts_per_day: number;
   languages: Language[];
   platforms: PlatformCode[];
   ai_provider: string;
@@ -1843,7 +1845,8 @@ export type AccountStatus =
   | "stable"
   | "declining"
   | "idle"
-  | "pause_suggested";
+  | "pause_suggested"
+  | "switched_off";
 export type RevenueSource = "youtube" | "content_rewards" | "affiliate" | "sponsor" | "other";
 
 export interface AccountRow {
@@ -2344,4 +2347,14 @@ export interface AutopilotInfo {
 export interface LibraryDeleteResult {
   deleted: number[];
   skipped: { id: number; title: string; reason: string }[];
+}
+
+// --- platforms on/off (Meta ban, 01.12.2026) ---------------------------------------------
+
+export interface PlatformInfo {
+  code: PlatformCode;
+  name: string;
+  enabled: boolean;
+  paused: boolean;
+  channels: number;
 }
