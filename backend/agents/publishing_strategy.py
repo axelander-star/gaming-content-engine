@@ -41,7 +41,7 @@ from core.enums import (
 from models.channels import Channel
 from models.library import ProductionSeries
 from models.production import Variant
-from models.publishing import PublishingJob, StrategyVersion
+from models.publishing import Post, PublishingJob, StrategyVersion
 from services import gates, learning, planning, series, strategy, workflow
 from services.controls import effective_controls, get_operations
 
@@ -54,21 +54,42 @@ ACTIVE_JOBS = (
 ACTOR = "publishing_strategy"
 
 
-def bounds_for(session: Session, channel: Channel) -> strategy.Bounds:
+def ramp_up_cap(session: Session, channel: Channel, now: datetime | None = None) -> int | None:
+    """Posts per day a young channel may get at most (None = no limit any more)."""
     ops = get_operations(session)
+    if ops.ramp_up_days <= 0:
+        return None
+    first = session.scalar(
+        select(func.min(Post.published_at)).where(
+            Post.channel_id == channel.id, Post.is_mock.is_(False)
+        )
+    )
+    now = now or datetime.now(UTC)
+    if first is not None and now - first >= timedelta(days=ops.ramp_up_days):
+        return None
+    return ops.ramp_up_max_posts_per_day
+
+
+def bounds_for(session: Session, channel: Channel, live: bool = False) -> strategy.Bounds:
+    """Limits for the strategy; ``live`` adds the slow start of young channels."""
+    ops = get_operations(session)
+    cap = ramp_up_cap(session, channel) if live else None
+    max_posts = channel.max_posts_per_day if cap is None else min(channel.max_posts_per_day, cap)
     return strategy.Bounds(
-        min_posts=channel.min_posts_per_day,
-        max_posts=channel.max_posts_per_day,
+        min_posts=min(channel.min_posts_per_day, max_posts),
+        max_posts=max_posts,
         interval_minutes=max(channel.min_interval_minutes, ops.min_publish_interval_minutes),
         window=strategy.window_for(channel),
         paused=channel.is_paused
-        or channel.platform.is_paused
+        or not channel.platform.active
         or channel.content_project.status != ContentProjectStatus.ACTIVE,
     )
 
 
 def publish_block(session: Session, settings: Settings, channel: Channel) -> str | None:
     """Why nothing may be planned for this channel right now (None = allowed)."""
+    if not channel.platform.is_enabled:
+        return f"Plattform {channel.platform.name} ist abgeschaltet"
     if channel.is_paused or channel.platform.is_paused:
         return "Kanal oder Plattform pausiert"
     if channel.content_project.status != ContentProjectStatus.ACTIVE:
@@ -93,7 +114,7 @@ class PublishingStrategyAgent(Agent):
         now = _now(payload)
         tz = strategy.timezone_for(channel)
         today = now.astimezone(tz).date()
-        bounds = bounds_for(s, channel)
+        bounds = bounds_for(s, channel, live=settings.publishing_mode == "live")
 
         posts = strategy.load_history(
             s, channel.id, include_mock=settings.publishing_mode != "live"

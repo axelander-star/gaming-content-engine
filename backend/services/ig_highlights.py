@@ -554,6 +554,8 @@ def request_publish(
     session: Session, settings: Settings, channel: Channel, user_id: int | None
 ) -> list[InstagramHighlight]:
     """Mark every highlight whose stories are not out yet for publishing."""
+    if not channel.platform.is_enabled:
+        raise HighlightError("Instagram ist im System abgeschaltet")
     if live(session, settings):
         if channel.is_paused:
             raise HighlightError("Der Kanal ist pausiert; erst fortsetzen, dann veröffentlichen")
@@ -652,7 +654,7 @@ def publish_queued(
     if not queued:
         return result
     is_live = live(session, settings)
-    if is_live and channel.is_paused:
+    if (is_live and channel.is_paused) or not channel.platform.is_enabled:
         for row in queued:
             row.status = "draft"
         result.failed = "Der Kanal wurde pausiert; nichts veröffentlicht"
@@ -809,5 +811,5 @@ def instagram_channels(session: Session) -> list[Channel]:
             .where(Channel.platform.has(code=PlatformCode.INSTAGRAM))
             .order_by(Channel.id)
         )
-        if not (c.strategy or {}).get("placeholder")
+        if not (c.strategy or {}).get("placeholder") and c.platform.is_enabled
     ]

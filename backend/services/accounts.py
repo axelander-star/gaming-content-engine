@@ -54,6 +54,7 @@ _CENT = Decimal("0.01")
 STATUS_LABELS = {
     "setup": "Noch verbinden",
     "paused": "Pausiert",
+    "switched_off": "Plattform abgeschaltet",
     "new": "Anlaufphase",
     "growing": "Wächst",
     "stable": "Stabil",
@@ -81,6 +82,7 @@ class Account:
     project: str
     auth_status: ChannelAuthStatus
     is_paused: bool
+    platform_off: bool
     handle: str | None
     first_post_at: datetime | None
     last_post_at: datetime | None
@@ -242,6 +244,10 @@ _CONNECTED = (ChannelAuthStatus.AUTHORIZED, ChannelAuthStatus.CONNECTED_RESTRICT
 def assess(acc: Account, project_median: float | None, settings: Settings, now: datetime) -> None:
     """Set ``status`` and German ``reasons`` of one account."""
     days = settings.account_review_days
+    if acc.platform_off:
+        acc.status = "switched_off"
+        acc.reasons.append("Die Plattform ist im System abgeschaltet; nichts wird gepostet.")
+        return
     if acc.auth_status not in _CONNECTED:
         acc.status = "setup"
         acc.reasons.append("Der Kanal ist noch nicht mit der Plattform verbunden.")
@@ -327,6 +333,7 @@ def overview(session: Session, settings: Settings, now: datetime | None = None) 
                 project=project,
                 auth_status=ch.auth_status,
                 is_paused=ch.is_paused,
+                platform_off=not ch.platform.is_enabled,
                 handle=(ch.strategy or {}).get("handle"),
                 first_post_at=first,
                 last_post_at=last,

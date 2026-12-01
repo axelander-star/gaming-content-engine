@@ -138,7 +138,7 @@ def channels_of(session: Session, project_id: int) -> list[Channel]:
             .where(Channel.content_project_id == project_id, Channel.is_paused.is_(False))
             .order_by(Channel.id)
         )
-        if c.platform.code in approval.RULES and not is_placeholder(c)
+        if c.platform.code in approval.RULES and c.platform.is_enabled and not is_placeholder(c)
     ]
 
 

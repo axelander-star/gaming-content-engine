@@ -337,7 +337,11 @@ def open_channels(session: Session, item_id: int) -> list[Channel]:
         .where(Channel.content_project_id == item.content_project_id)
         .order_by(Channel.language, Channel.id)
     ).all()
-    return [c for c in channels if c.id not in taken and c.platform.code in RULES]
+    return [
+        c
+        for c in channels
+        if c.id not in taken and c.platform.code in RULES and c.platform.is_enabled
+    ]
 
 
 def prepare(

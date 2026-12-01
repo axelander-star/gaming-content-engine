@@ -35,6 +35,7 @@ from api.library import router as library_router
 from api.marketing import router as marketing_router
 from api.notifications import router as notifications_router
 from api.overview import router as overview_router
+from api.platforms import router as platforms_router
 from api.production import router as production_router
 from api.projects import router as projects_router
 from api.public import router as public_router
@@ -109,6 +110,7 @@ def create_app() -> FastAPI:
         fixed_costs_router,
         highlights_router,
         autopilot_router,
+        platforms_router,
     ):
         app.include_router(router, prefix=API_PREFIX)
 

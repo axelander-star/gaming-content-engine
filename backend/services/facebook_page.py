@@ -665,6 +665,14 @@ def run(session: Session, settings: Settings, now: datetime | None = None) -> Ru
     """One round of the Facebook Page agent: link, fill, mirror, watch."""
     now = now or datetime.now(UTC)
     out = RunResult()
+    switched_off = session.scalars(
+        select(Platform.code).where(
+            Platform.code.in_((PlatformCode.INSTAGRAM, PlatformCode.FACEBOOK)),
+            Platform.is_enabled.is_(False),
+        )
+    ).all()
+    if switched_off:
+        return out  # Meta is switched off in the engine
     instagram_channels = session.scalars(
         select(Channel)
         .join(Platform, Channel.platform_id == Platform.id)

@@ -35,6 +35,14 @@ const FIELDS: { key: NumericKey; label: string; step: number; min: number; max?:
     step: 5,
     min: 0,
   },
+  { key: "ramp_up_days", label: "Anlaufphase neuer Kanäle (Tage)", step: 1, min: 0, max: 365 },
+  {
+    key: "ramp_up_max_posts_per_day",
+    label: "Höchstens Posts pro Tag in der Anlaufphase",
+    step: 1,
+    min: 1,
+    max: 50,
+  },
 ];
 
 export function OperationsForm({

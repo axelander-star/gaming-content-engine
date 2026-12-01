@@ -45,6 +45,11 @@ class OperationsSettings(BaseModel):
     max_parallel_render_jobs: int = Field(default=1, ge=1, le=64)
     min_quality_score: float = Field(default=0.7, ge=0, le=1)
     min_publish_interval_minutes: int = Field(default=60, ge=0, le=7 * 24 * 60)
+    #: Start slowly (Meta banned the accounts for mass automation, 01.12.2026): a
+    #: channel whose first post is younger than this many days ...
+    ramp_up_days: int = Field(default=30, ge=0, le=365)
+    #: ... gets at most this many posts a day, whatever the strategy wants.
+    ramp_up_max_posts_per_day: int = Field(default=1, ge=1, le=50)
     languages: list[Language] = Field(default_factory=lambda: [Language.DE, Language.EN])
     platforms: list[PlatformCode] = Field(default_factory=lambda: list(PlatformCode))
     #: ``mock`` (no cost) or ``claude`` (live, see services/ai.py for all conditions);
