@@ -234,3 +234,25 @@ def test_api_shows_status_and_switches_per_area(
     assert not next(a for a in r.json()["areas"] if a["project_id"] == area.id)["enabled"]
     db.expire_all()
     assert db.get(ContentProject, area.id).production_autopilot is False  # type: ignore[union-attr]
+
+
+def test_voice_status_and_load_button(
+    client: TestClient, make_user: MakeUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app import piper_voices
+
+    make_user("op@example.com", UserRole.OPERATOR)
+    op = login(client, "op@example.com")
+    body = client.get("/api/autopilot", headers=op).json()
+    assert set(body["voices"]) == {"missing", "loading", "last_error", "last_attempt_at"}
+
+    calls: list[bool] = []
+
+    def fake_start(_settings: Settings) -> bool:
+        calls.append(True)
+        return True
+
+    monkeypatch.setattr(piper_voices, "start_background", fake_start)
+    r = client.post("/api/autopilot/voices", headers=op)
+    assert r.status_code == 200, r.text
+    assert calls == [True] and "missing" in r.json()

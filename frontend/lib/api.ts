@@ -4,6 +4,7 @@
 
 import type {
   AutopilotInfo,
+  VoicesStatus,
   PlatformCode,
   PlatformInfo,
   LibraryDeleteResult,
@@ -482,6 +483,7 @@ export const api = {
       body: json({ enabled }),
     }),
   runAutopilot: () => request<{ job: string }>("/autopilot/run", { method: "POST" }),
+  loadVoices: () => request<VoicesStatus>("/autopilot/voices", { method: "POST" }),
   platforms: () => request<PlatformInfo[]>("/platforms"),
   switchPlatform: (code: PlatformCode, enabled: boolean) =>
     request<PlatformInfo[]>(`/platforms/${code}`, { method: "PATCH", body: json({ enabled }) }),

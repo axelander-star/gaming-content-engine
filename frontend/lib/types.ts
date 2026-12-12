@@ -2346,6 +2346,15 @@ export interface AutopilotInfo {
   last_run_at: string | null;
   last_summary: string | null;
   last_report: Record<string, unknown>;
+  voices: VoicesStatus;
+}
+
+/** Piper voices on the server (loaded automatically, or with the Studio button). */
+export interface VoicesStatus {
+  missing: string[];
+  loading: boolean;
+  last_error: string | null;
+  last_attempt_at: string | null;
 }
 
 export interface LibraryDeleteResult {

@@ -11,6 +11,7 @@ from redis import Redis
 from sqlalchemy import select
 
 from api.deps import AppSettings, DbSession, Operator, Viewer, csrf_protect
+from app import piper_voices
 from models.control import AgentDecision
 from models.projects import ContentProject
 from services import agent_control, audit, autopilot
@@ -34,6 +35,23 @@ class AreaOut(BaseModel):
     series: int
 
 
+class VoicesOut(BaseModel):
+    missing: list[str]
+    loading: bool
+    last_error: str | None
+    last_attempt_at: str | None
+
+
+def voices_status(settings: AppSettings) -> VoicesOut:
+    last = piper_voices.last_attempt(settings)
+    return VoicesOut(
+        missing=piper_voices.missing(settings),
+        loading=piper_voices.is_running(),
+        last_error=last.get("error"),
+        last_attempt_at=last.get("at"),
+    )
+
+
 class AutopilotOut(BaseModel):
     areas: list[AreaOut]
     #: Why the autopilot cannot produce right now (empty = it can).
@@ -43,6 +61,8 @@ class AutopilotOut(BaseModel):
     last_run_at: datetime | None
     last_summary: str | None
     last_report: dict[str, Any]
+    #: Piper voices: missing names, a load running, outcome of the last attempt.
+    voices: VoicesOut
 
 
 @router.get("", response_model=AutopilotOut)
@@ -61,6 +81,7 @@ def get_autopilot(_: Viewer, db: DbSession, settings: AppSettings) -> AutopilotO
         last_run_at=last.created_at if last else None,
         last_summary=last.reasoning if last else None,
         last_report=last.decision if last else {},
+        voices=voices_status(settings),
     )
 
 
@@ -101,3 +122,13 @@ def run_now(
                  after={"job": job.id})  # fmt: skip
     db.commit()
     return {"job": job.id}
+
+
+@router.post("/voices", response_model=VoicesOut)
+def load_voices(user: Operator, db: DbSession, settings: AppSettings) -> VoicesOut:
+    """Load the missing Piper voices now (in the background, about 1 to 3 minutes)."""
+    started = piper_voices.start_background(settings)
+    audit.record(db, "autopilot.voices_load", user_id=user.id, entity_type="agents",
+                 after={"started": started})  # fmt: skip
+    db.commit()
+    return voices_status(settings)

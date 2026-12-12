@@ -563,8 +563,28 @@ function AutopilotPanel() {
     }
   }
 
+  async function loadVoices() {
+    setError(null);
+    try {
+      await api.loadVoices();
+      setNote("Die Stimmen werden geladen (ca. 1 bis 3 Minuten). Die Anzeige aktualisiert sich.");
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  // While the voices download, look again every 10 seconds.
+  const voicesLoading = info?.voices.loading ?? false;
+  useEffect(() => {
+    if (!voicesLoading) return;
+    const timer = setInterval(load, 10000);
+    return () => clearInterval(timer);
+  }, [voicesLoading, load]);
+
   if (!info) return <ErrorText error={error} />;
   const areas = info.areas.filter((a) => a.active);
+  const voicesMissing = info.voices.missing.length > 0;
   return (
     <Section title="Autopilot">
       <p className="muted small">
@@ -587,6 +607,16 @@ function AutopilotPanel() {
               <li key={b}>{b}</li>
             ))}
           </ul>
+          {voicesMissing && canEdit && (
+            <button
+              type="button"
+              className="btn btn-primary btn-small"
+              disabled={info.voices.loading}
+              onClick={() => void loadVoices()}
+            >
+              {info.voices.loading ? "Stimmen werden geladen …" : "Stimmen laden"}
+            </button>
+          )}
         </div>
       )}
       <ul className="feed autopilot-areas">

@@ -72,8 +72,9 @@ services:
       REDIS_HOST: redis
       MEDIA_ROOT: /data/media  # license evidence (Phase 6), media until R2 (Phase 7)
       PIPER_VOICE_DIR: /data/piper-voices  # python -m app.piper_voices fetch (16.11.2026)
-    # The Piper voices (CC0 / public domain, checksums pinned) are fetched once; a
-    # failed download only means the videos stay silent until the next deploy.
+    # The Piper voices (CC0 / public domain, checksums pinned) are fetched here; if
+    # that fails, the backend retries in the background (hourly) and the Studio
+    # shows the reason plus a "Stimmen laden" button (12.12.2026).
     command:
       - sh
       - -c
