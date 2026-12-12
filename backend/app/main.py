@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -50,6 +51,7 @@ from api.trend_alarms import router as trend_alarms_router
 from api.trends import router as trends_router
 from api.uploads import router as uploads_router
 from api.users import router as users_router
+from app import piper_voices
 from core import access_guard
 from core.config import get_settings
 from core.logging import configure_logging
@@ -63,7 +65,15 @@ def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
     is_prod = settings.app_env == "production"
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Missing Piper voices load in the background (no shell needed on the server).
+        piper_voices.autostart(settings)
+        yield
+
     app = FastAPI(
+        lifespan=lifespan,
         title="Gaming Content Engine API",
         version="0.15.0",
         # Interactive docs only outside production.

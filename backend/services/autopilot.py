@@ -126,10 +126,10 @@ def blockers(session: Session, settings: Settings) -> list[str]:
             "oder in den Einstellungen einen KI-Anbieter wählen"
         )
     if voice.effective_name(get_operations(session).tts_provider, settings) == voice.MOCK:
-        out.append(
-            "Keine Stimme: Piper-Stimmen fehlen (werden beim nächsten Update geladen) "
-            "oder Stimme in den Einstellungen wählen"
-        )
+        from app import piper_voices  # imported on demand (CLI module)
+
+        reason = piper_voices.diagnose(settings) or "Stimme in den Einstellungen wählen"
+        out.append(f"Keine Stimme: {reason}")
     if not image_ai.available(settings):
         out.append("Keine Bild-KI: IMAGE_AI_MODE=cloudflare mit Konto-ID und Token setzen")
     return out

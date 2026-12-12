@@ -1475,6 +1475,7 @@ Phase 2: FastAPI-Backend, Datenmodell mit Alembic-Migration, Statusmaschine, Red
 | 28.11.2026 | Dasselbe für Instagram (Instagram-Login): System → Instagram-App | Gleicher Weg ohne SSH; eine Meta-App für alle Instagram-Kanäle |
 | 28.11.2026 | System → Meta-App mit Konfigurations-ID; gespeicherte Meta-App übernimmt Instagram, wenn keine Instagram-Login-App da ist | Meta bietet neuen Apps nur noch den Facebook-Login („Unified login“) an |
 | 28.11.2026 | Facebook-Seite hinter Instagram läuft als eigener Kanal mit dem Seiten-Token des Instagram-Kanals; die Engine veröffentlicht selbst auf Facebook statt Instagrams „Automatisch teilen“ zu nutzen | Ein Login genügt; eigene Veröffentlichung hat Fehlerbehandlung, Statistiken, Tageslimit und Überwachung, Instagrams Automatik nicht |
+| 12.12.2026 | Fehlende Piper-Stimmen lädt das Backend selbst nach (beim Start, danach stündlich bis sie da sind); Studio → Eigenproduktion → Autopilot zeigt den genauen Grund und einen Knopf „Stimmen laden“ | Der einmalige Download im migrate-Job schlug auf dem Server still fehl und hätte nur per SSH wiederholt werden können |
 
 ## Offene Punkte
 
